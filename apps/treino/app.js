@@ -138,6 +138,116 @@ function fraseDoDia() {
 }
 const sortear = lista => lista[Math.floor(Math.random() * lista.length)];
 
+// ---------- Fichas A/B/C ----------
+const LETRAS = ['A', 'B', 'C'];
+const fichaPorId = id => estado.fichas.find(f => f.id === id) || { id, nome: '', itens: [] };
+const feitoHoje = exId => estado.sessoes.some(s => s.data === hoje() && s.exId === exId);
+
+// A de hoje, se já começou; senão, a seguinte à última treinada
+function fichaDaVez() {
+  const montadas = LETRAS.filter(l => fichaPorId(l).itens.length);
+  const ultima = estado.sessoes.filter(s => s.ficha)
+    .sort((a, b) => b.data.localeCompare(a.data) || (b.mod || 0) - (a.mod || 0))[0];
+  if (!ultima) return montadas[0];
+  if (ultima.data === hoje()) return ultima.ficha;
+  const i = LETRAS.indexOf(ultima.ficha);
+  return [1, 2, 3].map(n => LETRAS[(i + n) % 3]).find(l => montadas.includes(l));
+}
+
+function blocoFichas() {
+  const vez = fichaDaVez();
+  return `<h2>Fichas</h2><div class="fichas">${LETRAS.map(l => {
+    const f = fichaPorId(l);
+    return `<button class="cartao ${l === vez ? 'vez' : ''}" data-acao="ver-ficha" data-id="${l}">
+      <strong>${l}</strong><small>${f.itens.length ? escapar(f.nome || f.itens.length + ' exerc.') : 'Montar'}</small>
+      ${l === vez ? '<span class="chip">da vez</span>' : ''}</button>`;
+  }).join('')}</div>`;
+}
+
+function abrirFicha(id) {
+  const f = fichaPorId(id);
+  if (!f.itens.length) { editarFicha(id); return; }
+  const feitos = f.itens.filter(x => feitoHoje(x.exId)).length;
+  abrirFolha(`
+    <h2>Ficha ${id}${f.nome ? ' · ' + escapar(f.nome) : ''}</h2>
+    <small>${feitos === f.itens.length ? 'Ficha completa hoje! 🎉' : `${feitos} de ${f.itens.length} feitos hoje. Toque para registrar.`}</small>
+    ${barra(feitos, f.itens.length)}
+    ${f.itens.map((x, i) => {
+      const u = ultimaVez(x.exId);
+      return `<button class="cartao item" data-acao="registrar-da-ficha" data-id="${id}" data-i="${i}">
+        <strong>${feitoHoje(x.exId) ? '✅ ' : ''}${escapar(exPorId(x.exId).nome)}</strong>
+        <small>${x.series} × ${x.reps || '—'}${u ? ` · última carga: ${fmtNum(cargaMax(u))} kg` : ''}</small></button>`;
+    }).join('')}
+    <div class="timer" id="timer-folha"></div>
+    <div class="acoes">
+      <button class="contorno" data-acao="editar-ficha" data-id="${id}">Editar ficha</button>
+      <button class="contorno" data-acao="fechar">Fechar</button>
+    </div>`);
+  Timer.desenhar();
+}
+
+let edicaoFicha = null;
+function editarFicha(id) {
+  edicaoFicha = structuredClone(fichaPorId(id));
+  abrirFolha(`
+    <h2>Montar ficha ${id}</h2>
+    <label>Nome (opcional)<input id="fi-nome" type="text" value="${escapar(edicaoFicha.nome)}" placeholder="Ex.: Peito e tríceps"></label>
+    <div id="fi-itens"></div>
+    <button class="contorno largo" data-acao="ficha-adicionar">+ Exercício</button>
+    <div class="acoes">
+      <button data-acao="salvar-ficha">Salvar</button>
+      <button class="contorno" data-acao="fechar">Cancelar</button>
+    </div>`);
+  desenharItens();
+}
+function desenharItens() {
+  $('fi-itens').innerHTML = edicaoFicha.itens.map((x, i) => `<div class="cartao ficha-item" data-i="${i}">
+    <select class="fi-ex" aria-label="Exercício">${opcoesExercicios(x.exId)}</select>
+    <div class="ficha-linha">
+      <input class="fi-series" type="text" inputmode="numeric" value="${escapar(x.series)}" aria-label="Séries">
+      <span>×</span>
+      <input class="fi-reps" type="text" inputmode="numeric" value="${escapar(x.reps)}" aria-label="Repetições">
+      <button class="mini" data-acao="ficha-subir" aria-label="Subir">↑</button>
+      <button class="mini" data-acao="ficha-remover" aria-label="Remover">✕</button>
+    </div></div>`).join('') || '<p class="vazio">Adicione os exercícios desta ficha.</p>';
+}
+function lerItens() {
+  return [...document.querySelectorAll('.ficha-item')].map(l => ({
+    exId: l.querySelector('.fi-ex').value,
+    series: l.querySelector('.fi-series').value.trim(), reps: l.querySelector('.fi-reps').value.trim(),
+  }));
+}
+function mexerItens(fn) {
+  edicaoFicha.itens = lerItens();
+  fn(edicaoFicha.itens);
+  desenharItens();
+}
+function salvarFicha() {
+  const itens = lerItens().map(x => ({
+    exId: x.exId, series: Math.min(10, Math.max(1, Math.round(num(x.series)) || 3)), reps: Math.round(num(x.reps)) || '',
+  }));
+  const reg = { id: edicaoFicha.id, nome: $('fi-nome').value.trim(), itens };
+  const i = estado.fichas.findIndex(f => f.id === reg.id);
+  if (i >= 0) estado.fichas[i] = reg; else estado.fichas.push(reg);
+  salvar();
+  avisar(`Ficha ${reg.id} salva.`);
+  if (itens.length) { render(); abrirFicha(reg.id); } else fecharFolha();
+}
+
+// Séries já preenchidas: repetições da ficha e carga da última vez
+function registrarDaFicha(id, i) {
+  const x = fichaPorId(id).itens[i];
+  const u = ultimaVez(x.exId);
+  const series = Array.from({ length: x.series }, (_, n) => ({
+    carga: u ? (u.series[n] || u.series[u.series.length - 1]).carga : '', reps: x.reps,
+  }));
+  abrirRegistro(null, x.exId, { ficha: id, series });
+}
+function voltarOuFechar() {
+  if (edicao?.voltar) { const id = edicao.voltar; edicao = null; render(); abrirFicha(id); }
+  else fecharFolha();
+}
+
 // ---------- Telas ----------
 const TITULOS = { hoje: 'Hoje', exercicios: 'Exercícios', natacao: 'Natação', metas: 'Metas' };
 
@@ -186,6 +296,7 @@ function telaHoje() {
       <button data-acao="novo-exercicio">+ Exercício</button>
       <button data-acao="nova-natacao" class="contorno">+ Natação</button>
     </div>
+    ${blocoFichas()}
     <h2>${fmtDia(d)}</h2>
     ${sessHoje.length || natHoje.length
       ? sessHoje.map(cartaoSessao).join('') + natHoje.map(cartaoNatacao).join('')
@@ -307,7 +418,7 @@ function abrirFolha(html) {
   if (!folha.open) folha.showModal();
   folha.scrollTop = 0;
 }
-function fecharFolha() { folha.close(); render(); }
+function fecharFolha() { edicao = null; folha.close(); render(); }
 
 // Registrar / editar exercício
 function linhaSerie(i, x = {}) {
@@ -335,10 +446,11 @@ function infoExercicio(exId, ignorarId) {
 }
 
 let edicao = null; // sessão em edição
-function abrirRegistro(id, exIdInicial) {
+function abrirRegistro(id, exIdInicial, daFicha) {
   const s = estado.sessoes.find(x => x.id === id);
   const ultimoEx = sessoesOrdenadas()[0]?.exId;
   edicao = s ? structuredClone(s) : { id: null, data: hoje(), exId: exIdInicial || ultimoEx || EXERCICIOS[0].id, series: [{}, {}, {}] };
+  if (daFicha) Object.assign(edicao, daFicha, { voltar: daFicha.ficha });
   abrirFolha(`
     <h2>${s ? 'Editar' : 'Registrar'} exercício</h2>
     <label>Exercício<select id="f-ex">${opcoesExercicios(edicao.exId)}</select></label>
@@ -352,7 +464,7 @@ function abrirRegistro(id, exIdInicial) {
     <div class="timer" id="timer-folha"></div>
     <div class="acoes">
       <button data-acao="salvar-sessao">Salvar</button>
-      <button class="contorno" data-acao="fechar">Cancelar</button>
+      <button class="contorno" data-acao="cancelar-registro">Cancelar</button>
     </div>
     ${s ? '<button class="perigo largo" data-acao="excluir-sessao">Excluir registro</button>' : ''}`);
   desenharSeries(edicao.series);
@@ -371,6 +483,7 @@ function salvarSessao() {
   const antes = recorde(exId, edicao.id), primeira = !ultimaVez(exId, edicao.id);
   const semanaAntes = treinosPorSemana()[inicioSemana(data)] || 0;
   const reg = { id: edicao.id || uid(), data, exId, series };
+  if (edicao.ficha) reg.ficha = edicao.ficha;
   const i = estado.sessoes.findIndex(x => x.id === reg.id);
   if (i >= 0) estado.sessoes[i] = reg; else estado.sessoes.push(reg);
   salvar();
@@ -382,7 +495,7 @@ function salvarSessao() {
   else if (semanaAntes < estado.metas.treinosSemana && semanaDepois >= estado.metas.treinosSemana) avisar('🎉 Meta da semana batida!');
   else if (primeira) avisar(`Primeiro registro de ${nome}. Bom começo! 💪`);
   else avisar(sortear(ELOGIOS));
-  fecharFolha();
+  voltarOuFechar();
 }
 
 // Detalhe do exercício
@@ -505,6 +618,14 @@ const ACOES = {
   'registrar-este': el => abrirRegistro(null, el.dataset.id),
   'criar-exercicio': abrirCriarExercicio,
   'fechar': fecharFolha,
+  'cancelar-registro': voltarOuFechar,
+  'ver-ficha': el => abrirFicha(el.dataset.id),
+  'editar-ficha': el => editarFicha(el.dataset.id),
+  'registrar-da-ficha': el => registrarDaFicha(el.dataset.id, Number(el.dataset.i)),
+  'ficha-adicionar': () => mexerItens(l => l.push({ exId: EXERCICIOS[0].id, series: 3, reps: 12 })),
+  'ficha-remover': el => { const i = Number(el.closest('.ficha-item').dataset.i); mexerItens(l => l.splice(i, 1)); },
+  'ficha-subir': el => { const i = Number(el.closest('.ficha-item').dataset.i); if (i) mexerItens(l => l.splice(i - 1, 0, ...l.splice(i, 1))); },
+  'salvar-ficha': salvarFicha,
   'adicionar-serie': () => {
     const s = lerSeries();
     s.push({ ...(s[s.length - 1] || {}) }); // copia a série anterior
@@ -579,7 +700,7 @@ document.addEventListener('click', e => {
   if (el && ACOES[el.dataset.acao]) { e.preventDefault(); ACOES[el.dataset.acao](el); }
 });
 // Toque fora da folha fecha
-folha.addEventListener('click', e => { if (e.target === folha) fecharFolha(); });
+folha.addEventListener('click', e => { if (e.target === folha && !$('fi-itens')) fecharFolha(); });
 folha.addEventListener('cancel', e => { e.preventDefault(); fecharFolha(); });
 
 render();

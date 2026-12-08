@@ -150,3 +150,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 #timer-flutuante { position: fixed; z-index: 10; left: 16px; right: 16px; max-width: 528px; margin: 0 auto; bottom: calc(var(--abas) + env(safe-area-inset-bottom) + 10px); }
 .com-timer main { padding-bottom: calc(var(--abas) + env(safe-area-inset-bottom) + 100px); }
 .com-timer .aviso { bottom: calc(var(--abas) + env(safe-area-inset-bottom) + 84px); }
+
+/* Fichas A/B/C */
+.fichas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.fichas button { flex-direction: column; justify-content: flex-start; gap: 4px; padding: 12px 6px; margin: 0; color: var(--texto); font-weight: 400; }
+.fichas strong { font-size: 26px; color: var(--cor); }
+.fichas .vez { box-shadow: inset 0 0 0 2px var(--cor); }
+.ficha-linha { display: grid; grid-template-columns: 1fr 14px 1fr 36px 36px; align-items: center; gap: 6px; margin-top: 8px; }

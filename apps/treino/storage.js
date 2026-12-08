@@ -8,9 +8,10 @@ const Dados = (() => {
     metas: { treinosSemana: 4, metrosMes: 8000, cargas: {} }, // cargas: { exId: kg }
     melhorias: [],        // { id, data, tela, texto }
     meusExercicios: [],   // { id, nome, outros, grupo, como:[], dica }
+    fichas: [],           // { id:'A'|'B'|'C', nome, itens:[{ exId, series, reps }] }
     excluidos: {},        // { id: quando } para a exclusão valer nos outros aparelhos
   };
-  const LISTAS = ['sessoes', 'natacao', 'melhorias', 'meusExercicios'];
+  const LISTAS = ['sessoes', 'natacao', 'melhorias', 'meusExercicios', 'fichas'];
 
   // Garante que dados antigos ou importados tenham todos os campos
   function completar(d) {
@@ -23,6 +24,7 @@ const Dados = (() => {
       natacao: Array.isArray(d.natacao) ? d.natacao : [],
       melhorias: Array.isArray(d.melhorias) ? d.melhorias : [],
       meusExercicios: Array.isArray(d.meusExercicios) ? d.meusExercicios : [],
+      fichas: Array.isArray(d.fichas) ? d.fichas : [],
       excluidos: { ...(d.excluidos || {}) },
     };
   }
