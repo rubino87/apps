@@ -1,4 +1,4 @@
-// Treino: musculação + natação, com metas e motivação.
+// Treino: musculação, cardio e natação, com metas e motivação.
 let estado = Dados.ler();
 let aba = 'hoje';
 
@@ -65,7 +65,7 @@ const textoSeries = series => series.map(x => `${fmtNum(num(x.carga))} kg × ${x
 
 // ---------- Contagens e metas ----------
 function diasTreinados() {
-  return new Set([...estado.sessoes.map(s => s.data), ...estado.natacao.map(n => n.data)]);
+  return new Set([...estado.sessoes.map(s => s.data), ...estado.natacao.map(n => n.data), ...estado.cardio.map(c => c.data)]);
 }
 function treinosPorSemana() {
   const mapa = {};
@@ -141,12 +141,22 @@ const sortear = lista => lista[Math.floor(Math.random() * lista.length)];
 // ---------- Fichas A/B/C ----------
 const LETRAS = ['A', 'B', 'C'];
 const fichaPorId = id => estado.fichas.find(f => f.id === id) || { id, nome: '', itens: [] };
-const feitoHoje = exId => estado.sessoes.some(s => s.data === hoje() && s.exId === exId);
+// Na ficha, cardio entra como exId 'cardio-<tipo>' com minutos no lugar de séries × reps
+const CARDIOS = { esteira: ['🏃', 'Esteira'], bicicleta: ['🚴', 'Bicicleta'], eliptico: ['🚶', 'Elíptico'], escada: ['🪜', 'Escada'], outro: ['❤️', 'Outro cardio'] };
+const tipoCardio = exId => String(exId).startsWith('cardio-') ? exId.slice(7) : null;
+const infoCardio = tipo => CARDIOS[tipo] || CARDIOS.outro;
+const opcoesCardio = selecionado => `<optgroup label="Cardio">${Object.entries(CARDIOS).map(([t, [, nome]]) =>
+  `<option value="cardio-${t}" ${'cardio-' + t === selecionado ? 'selected' : ''}>${nome}</option>`).join('')}</optgroup>`;
+const feitoHoje = exId => {
+  const tipo = tipoCardio(exId);
+  return tipo ? estado.cardio.some(c => c.data === hoje() && c.tipo === tipo)
+    : estado.sessoes.some(s => s.data === hoje() && s.exId === exId);
+};
 
 // A de hoje, se já começou; senão, a seguinte à última treinada
 function fichaDaVez() {
   const montadas = LETRAS.filter(l => fichaPorId(l).itens.length);
-  const ultima = estado.sessoes.filter(s => s.ficha)
+  const ultima = [...estado.sessoes, ...estado.cardio].filter(s => s.ficha)
     .sort((a, b) => b.data.localeCompare(a.data) || (b.mod || 0) - (a.mod || 0))[0];
   if (!ultima) return montadas[0];
   if (ultima.data === hoje()) return ultima.ficha;
@@ -173,6 +183,10 @@ function abrirFicha(id) {
     <small>${feitos === f.itens.length ? 'Ficha completa hoje! 🎉' : `${feitos} de ${f.itens.length} feitos hoje. Toque para registrar.`}</small>
     ${barra(feitos, f.itens.length)}
     ${f.itens.map((x, i) => {
+      const tipo = tipoCardio(x.exId);
+      if (tipo) return `<button class="cartao item" data-acao="registrar-da-ficha" data-id="${id}" data-i="${i}">
+        <strong>${feitoHoje(x.exId) ? '✅ ' : ''}${infoCardio(tipo).join(' ')}</strong>
+        <small>${x.minutos ? x.minutos + ' min' : 'Cardio'}</small></button>`;
       const u = ultimaVez(x.exId);
       return `<button class="cartao item" data-acao="registrar-da-ficha" data-id="${id}" data-i="${i}">
         <strong>${feitoHoje(x.exId) ? '✅ ' : ''}${escapar(exPorId(x.exId).nome)}</strong>
@@ -202,19 +216,24 @@ function editarFicha(id) {
 }
 function desenharItens() {
   $('fi-itens').innerHTML = edicaoFicha.itens.map((x, i) => `<div class="cartao ficha-item" data-i="${i}">
-    <select class="fi-ex" aria-label="Exercício">${opcoesExercicios(x.exId)}</select>
-    <div class="ficha-linha">
-      <input class="fi-series" type="text" inputmode="numeric" value="${escapar(x.series)}" aria-label="Séries">
-      <span>×</span>
-      <input class="fi-reps" type="text" inputmode="numeric" value="${escapar(x.reps)}" aria-label="Repetições">
+    <select class="fi-ex" aria-label="Exercício">${opcoesExercicios(x.exId)}${opcoesCardio(x.exId)}</select>
+    <div class="ficha-linha ${tipoCardio(x.exId) ? 'de-cardio' : ''}">
+      <input class="fi-series" type="text" inputmode="numeric" value="${escapar(x.series ?? 3)}" aria-label="Séries">
+      <span class="fi-vezes">×</span>
+      <input class="fi-reps" type="text" inputmode="numeric" value="${escapar(x.reps ?? 12)}" aria-label="Repetições">
+      <input class="fi-min" type="text" inputmode="numeric" value="${escapar(x.minutos ?? '')}" placeholder="minutos" aria-label="Minutos">
       <button class="mini" data-acao="ficha-subir" aria-label="Subir">↑</button>
       <button class="mini" data-acao="ficha-remover" aria-label="Remover">✕</button>
     </div></div>`).join('') || '<p class="vazio">Adicione os exercícios desta ficha.</p>';
+  document.querySelectorAll('.fi-ex').forEach(sel => {
+    sel.onchange = () => sel.parentElement.querySelector('.ficha-linha').classList.toggle('de-cardio', !!tipoCardio(sel.value));
+  });
 }
 function lerItens() {
   return [...document.querySelectorAll('.ficha-item')].map(l => ({
     exId: l.querySelector('.fi-ex').value,
     series: l.querySelector('.fi-series').value.trim(), reps: l.querySelector('.fi-reps').value.trim(),
+    minutos: l.querySelector('.fi-min').value.trim(),
   }));
 }
 function mexerItens(fn) {
@@ -223,9 +242,9 @@ function mexerItens(fn) {
   desenharItens();
 }
 function salvarFicha() {
-  const itens = lerItens().map(x => ({
+  const itens = lerItens().map(x => tipoCardio(x.exId) ? { exId: x.exId, minutos: num(x.minutos) || '' } : {
     exId: x.exId, series: Math.min(10, Math.max(1, Math.round(num(x.series)) || 3)), reps: Math.round(num(x.reps)) || '',
-  }));
+  });
   const reg = { id: edicaoFicha.id, nome: $('fi-nome').value.trim(), itens };
   const i = estado.fichas.findIndex(f => f.id === reg.id);
   if (i >= 0) estado.fichas[i] = reg; else estado.fichas.push(reg);
@@ -237,6 +256,8 @@ function salvarFicha() {
 // Séries já preenchidas: repetições da ficha e carga da última vez
 function registrarDaFicha(id, i) {
   const x = fichaPorId(id).itens[i];
+  const tipo = tipoCardio(x.exId);
+  if (tipo) { abrirCardio(null, { tipo, minutos: x.minutos, ficha: id }); return; }
   const u = ultimaVez(x.exId);
   const series = Array.from({ length: x.series }, (_, n) => ({
     carga: u ? (u.series[n] || u.series[u.series.length - 1]).carga : '', reps: x.reps,
@@ -272,6 +293,13 @@ function cartaoNatacao(n) {
     <small>${n.minutos ? fmtNum(num(n.minutos)) + ' min' : ''}${ritmo}${n.obs ? ' · ' + escapar(n.obs) : ''}</small></button>`;
 }
 
+function cartaoCardio(c) {
+  const [icone, nome] = infoCardio(c.tipo);
+  return `<button class="cartao item" data-acao="editar-cardio" data-id="${c.id}">
+    <strong>${icone} ${nome} · ${fmtNum(num(c.minutos))} min</strong>
+    <small>${[c.km ? fmtNum(num(c.km)) + ' km' : '', c.obs ? escapar(c.obs) : ''].filter(Boolean).join(' · ')}</small></button>`;
+}
+
 function telaHoje() {
   const d = hoje();
   const semana = treinosPorSemana()[inicioSemana(d)] || 0;
@@ -283,6 +311,7 @@ function telaHoje() {
 
   const sessHoje = estado.sessoes.filter(s => s.data === d);
   const natHoje = estado.natacao.filter(n => n.data === d);
+  const cardioHoje = estado.cardio.filter(c => c.data === d);
   const anteriores = [...diasTreinados()].filter(x => x < d).sort().reverse().slice(0, 5);
 
   $('conteudo').innerHTML = `
@@ -294,15 +323,17 @@ function telaHoje() {
     </div>
     <div class="acoes">
       <button data-acao="novo-exercicio">+ Exercício</button>
+      <button data-acao="novo-cardio" class="contorno">+ Cardio</button>
       <button data-acao="nova-natacao" class="contorno">+ Natação</button>
     </div>
     ${blocoFichas()}
     <h2>${fmtDia(d)}</h2>
-    ${sessHoje.length || natHoje.length
-      ? sessHoje.map(cartaoSessao).join('') + natHoje.map(cartaoNatacao).join('')
+    ${sessHoje.length || cardioHoje.length || natHoje.length
+      ? sessHoje.map(cartaoSessao).join('') + cardioHoje.map(cartaoCardio).join('') + natHoje.map(cartaoNatacao).join('')
       : '<p class="vazio">Nenhum registro hoje. Bora? 💪</p>'}
     ${anteriores.length ? `<h2>Treinos anteriores</h2>${anteriores.map(dia => {
       const nomes = estado.sessoes.filter(s => s.data === dia).map(s => exPorId(s.exId).nome);
+      estado.cardio.filter(c => c.data === dia).forEach(c => nomes.push(`${infoCardio(c.tipo)[1]} ${fmtNum(num(c.minutos))} min`));
       const m = estado.natacao.filter(n => n.data === dia).reduce((t, n) => t + num(n.metros), 0);
       if (m) nomes.push(`Natação ${fmtNum(m)} m`);
       return `<button class="cartao item" data-acao="ver-dia" data-dia="${dia}"><strong>${fmtDia(dia)}</strong><small>${escapar(nomes.join(', '))}</small></button>`;
@@ -313,6 +344,7 @@ function telaDia(dia) {
   abrirFolha(`
     <h2>${fmtDia(dia)}</h2>
     ${estado.sessoes.filter(s => s.data === dia).map(cartaoSessao).join('')}
+    ${estado.cardio.filter(c => c.data === dia).map(cartaoCardio).join('')}
     ${estado.natacao.filter(n => n.data === dia).map(cartaoNatacao).join('')}
     <div class="acoes"><button class="contorno" data-acao="fechar">Fechar</button></div>`);
 }
@@ -370,7 +402,7 @@ function telaMetas() {
   ];
   $('conteudo').innerHTML = `
     <div class="cartao">
-      <label>Treinos por semana (academia + natação)
+      <label>Treinos por semana (academia, cardio e natação)
         <input id="m-semana" type="number" inputmode="numeric" min="1" max="14" value="${m.treinosSemana}"></label>
       <label>Natação: metros por mês
         <input id="m-metros" type="number" inputmode="numeric" min="0" step="100" value="${m.metrosMes}"></label>
@@ -535,6 +567,47 @@ function abrirCriarExercicio() {
     </div>`);
 }
 
+// Cardio
+let edicaoCardio = null;
+function abrirCardio(id, daFicha) {
+  const c = estado.cardio.find(x => x.id === id);
+  edicaoCardio = c ? { ...c } : { id: null, data: hoje(), tipo: 'esteira', minutos: '', km: '', obs: '', ...daFicha, voltar: daFicha?.ficha };
+  abrirFolha(`
+    <h2>${c ? 'Editar' : 'Registrar'} cardio</h2>
+    <label>Aparelho<select id="k-tipo">${Object.entries(CARDIOS).map(([t, [, nome]]) =>
+      `<option value="${t}" ${t === edicaoCardio.tipo ? 'selected' : ''}>${nome}</option>`).join('')}</select></label>
+    <div class="linha gap">
+      <label>Tempo (min)<input id="k-min" type="text" inputmode="decimal" value="${escapar(edicaoCardio.minutos)}" placeholder="20"></label>
+      <label>Distância (km)<input id="k-km" type="text" inputmode="decimal" value="${escapar(edicaoCardio.km)}" placeholder="opcional"></label>
+    </div>
+    <label>Data<input id="k-data" type="date" value="${edicaoCardio.data}"></label>
+    <label>Observação<input id="k-obs" type="text" value="${escapar(edicaoCardio.obs)}" placeholder="Ex.: inclinação 5, carga 8"></label>
+    <div class="acoes">
+      <button data-acao="salvar-cardio">Salvar</button>
+      <button class="contorno" data-acao="cancelar-cardio">Cancelar</button>
+    </div>
+    ${c ? '<button class="perigo largo" data-acao="excluir-cardio">Excluir registro</button>' : ''}`);
+}
+function voltarDoCardio() {
+  const id = edicaoCardio?.voltar;
+  if (id) { render(); abrirFicha(id); } else fecharFolha();
+}
+function salvarCardio() {
+  const minutos = num($('k-min').value);
+  if (minutos <= 0) { alert('Informe o tempo em minutos.'); return; }
+  const data = $('k-data').value || hoje();
+  const semanaAntes = treinosPorSemana()[inicioSemana(data)] || 0;
+  const reg = { id: edicaoCardio.id || uid(), data, tipo: $('k-tipo').value, minutos, km: num($('k-km').value) || '', obs: $('k-obs').value.trim() };
+  if (edicaoCardio.ficha) reg.ficha = edicaoCardio.ficha;
+  const i = estado.cardio.findIndex(x => x.id === reg.id);
+  if (i >= 0) estado.cardio[i] = reg; else estado.cardio.push(reg);
+  salvar();
+  const semanaDepois = treinosPorSemana()[inicioSemana(data)] || 0;
+  if (semanaAntes < estado.metas.treinosSemana && semanaDepois >= estado.metas.treinosSemana) avisar('🎉 Meta da semana batida!');
+  else avisar(sortear(ELOGIOS));
+  voltarDoCardio();
+}
+
 // Natação
 let edicaoNat = null;
 const ESTILOS = ['Crawl', 'Costas', 'Peito', 'Borboleta', 'Medley', 'Misto', 'Educativos'];
@@ -613,6 +686,15 @@ const ACOES = {
   },
   'novo-exercicio': () => abrirRegistro(null),
   'nova-natacao': () => abrirNatacao(null),
+  'novo-cardio': () => abrirCardio(null),
+  'editar-cardio': el => abrirCardio(el.dataset.id),
+  'salvar-cardio': salvarCardio,
+  'cancelar-cardio': voltarDoCardio,
+  'excluir-cardio': () => {
+    if (!confirm('Excluir este registro?')) return;
+    estado.cardio = estado.cardio.filter(x => x.id !== edicaoCardio.id);
+    salvar(); fecharFolha();
+  },
   'editar-sessao': el => abrirRegistro(el.dataset.id),
   'editar-natacao': el => abrirNatacao(el.dataset.id),
   'ver-dia': el => telaDia(el.dataset.dia),

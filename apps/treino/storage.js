@@ -5,13 +5,14 @@ const Dados = (() => {
     versao: 1,
     sessoes: [],          // { id, data:'AAAA-MM-DD', exId, series:[{ carga, reps }] }
     natacao: [],          // { id, data, metros, minutos, estilo, obs }
+    cardio: [],           // { id, data, tipo, minutos, km, obs, ficha? }
     metas: { treinosSemana: 4, metrosMes: 8000, cargas: {} }, // cargas: { exId: kg }
     melhorias: [],        // { id, data, tela, texto }
     meusExercicios: [],   // { id, nome, outros, grupo, como:[], dica }
     fichas: [],           // { id:'A'|'B'|'C', nome, itens:[{ exId, series, reps }] }
     excluidos: {},        // { id: quando } para a exclusão valer nos outros aparelhos
   };
-  const LISTAS = ['sessoes', 'natacao', 'melhorias', 'meusExercicios', 'fichas'];
+  const LISTAS = ['sessoes', 'natacao', 'cardio', 'melhorias', 'meusExercicios', 'fichas'];
 
   // Garante que dados antigos ou importados tenham todos os campos
   function completar(d) {
@@ -22,6 +23,7 @@ const Dados = (() => {
       metas: { ...p.metas, ...(d.metas || {}), cargas: { ...(d.metas?.cargas || {}) } },
       sessoes: Array.isArray(d.sessoes) ? d.sessoes : [],
       natacao: Array.isArray(d.natacao) ? d.natacao : [],
+      cardio: Array.isArray(d.cardio) ? d.cardio : [],
       melhorias: Array.isArray(d.melhorias) ? d.melhorias : [],
       meusExercicios: Array.isArray(d.meusExercicios) ? d.meusExercicios : [],
       fichas: Array.isArray(d.fichas) ? d.fichas : [],
