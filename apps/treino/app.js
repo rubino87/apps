@@ -511,6 +511,7 @@ function abrirExercicio(id) {
     ${e.como?.length ? `<ol class="passos">${e.como.map(p => `<li>${escapar(p)}</li>`).join('')}</ol>` : ''}
     ${e.dica ? `<p class="dica">💡 ${escapar(e.dica)}</p>` : ''}
     <a class="botao contorno largo" href="${video}" target="_blank" rel="noopener">▶️ Ver vídeo de exemplo</a>
+    <div id="grafico" class="cartao grafico"></div>
     <div class="rotulo">Seu histórico${r ? ` · 🏆 ${fmtNum(r)} kg` : ''}${alvo ? ` · 🎯 ${fmtNum(alvo)} kg` : ''}</div>
     ${hist.length ? hist.map(s => `<div class="hist"><span>${fmtData(s.data)}</span><small>${textoSeries(s.series)}</small></div>`).join('')
       : '<p class="vazio">Ainda sem registros.</p>'}
@@ -519,6 +520,7 @@ function abrirExercicio(id) {
       <button class="contorno" data-acao="fechar">Fechar</button>
     </div>
     ${proprio ? `<button class="perigo largo" data-acao="excluir-exercicio" data-id="${id}">Excluir exercício</button>` : ''}`);
+  Grafico.desenhar($('grafico'), estado.sessoes.filter(s => s.exId === id), alvo);
 }
 
 function abrirCriarExercicio() {
