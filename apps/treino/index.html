@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Treino</title>
+  <meta name="theme-color" content="#FF5A1F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Treino">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icones/icon-180.png">
+  <link rel="icon" href="icones/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topo">
+    <h1 id="titulo">Hoje</h1>
+  </header>
+
+  <main id="conteudo"></main>
+
+  <nav class="abas" id="abas">
+    <button data-aba="hoje" class="ativa"><span>🏋️</span>Hoje</button>
+    <button data-aba="exercicios"><span>📖</span>Exercícios</button>
+    <button data-aba="natacao"><span>🏊</span>Natação</button>
+    <button data-aba="metas"><span>🎯</span>Metas</button>
+  </nav>
+
+  <dialog id="folha"><div id="folha-conteudo"></div></dialog>
+  <div id="aviso" class="aviso" hidden></div>
+
+  <script src="storage.js"></script>
+  <script src="exercicios.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>

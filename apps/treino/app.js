@@ -1,0 +1,540 @@
+// Treino: musculação + natação, com metas e motivação.
+let estado = Dados.ler();
+let aba = 'hoje';
+
+const $ = id => document.getElementById(id);
+const folha = $('folha');
+
+// ---------- Utilidades ----------
+function escapar(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : 0; };
+const fmtNum = n => (Math.round(n * 10) / 10).toLocaleString('pt-BR');
+
+function paraData(s) { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); }
+function paraTexto(dt) {
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+const hoje = () => paraTexto(new Date());
+const fmtData = s => { const [, m, d] = s.split('-'); return `${d}/${m}`; };
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const fmtDia = s => `${DIAS[paraData(s).getDay()]}, ${fmtData(s)}`;
+function inicioSemana(s) { // segunda-feira
+  const dt = paraData(s);
+  dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+  return paraTexto(dt);
+}
+function somarDias(s, n) { const dt = paraData(s); dt.setDate(dt.getDate() + n); return paraTexto(dt); }
+
+function salvar() { Dados.salvar(estado); }
+
+function avisar(msg) {
+  const el = $('aviso');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(avisar.t);
+  avisar.t = setTimeout(() => { el.hidden = true; }, 3800);
+}
+
+// ---------- Exercícios ----------
+const todosEx = () => [...EXERCICIOS, ...estado.meusExercicios];
+const exPorId = id => todosEx().find(e => e.id === id) || { id, nome: '(exercício removido)', grupo: '', como: [] };
+
+function opcoesExercicios(selecionado) {
+  const lista = todosEx();
+  return GRUPOS.map(g => {
+    const doGrupo = lista.filter(e => e.grupo === g).sort((a, b) => a.nome.localeCompare(b.nome));
+    if (!doGrupo.length) return '';
+    return `<optgroup label="${g}">${doGrupo.map(e =>
+      `<option value="${e.id}" ${e.id === selecionado ? 'selected' : ''}>${escapar(e.nome)}</option>`).join('')}</optgroup>`;
+  }).join('');
+}
+
+const sessoesOrdenadas = () => [...estado.sessoes].sort((a, b) => b.data.localeCompare(a.data));
+const cargaMax = s => Math.max(0, ...s.series.map(x => num(x.carga)));
+
+function recorde(exId, ignorarId) {
+  return Math.max(0, ...estado.sessoes.filter(s => s.exId === exId && s.id !== ignorarId).map(cargaMax));
+}
+function ultimaVez(exId, ignorarId) {
+  return sessoesOrdenadas().find(s => s.exId === exId && s.id !== ignorarId);
+}
+const textoSeries = series => series.map(x => `${fmtNum(num(x.carga))} kg × ${x.reps}`).join(' · ');
+
+// ---------- Contagens e metas ----------
+function diasTreinados() {
+  return new Set([...estado.sessoes.map(s => s.data), ...estado.natacao.map(n => n.data)]);
+}
+function treinosPorSemana() {
+  const mapa = {};
+  diasTreinados().forEach(d => { const w = inicioSemana(d); mapa[w] = (mapa[w] || 0) + 1; });
+  return mapa;
+}
+function sequenciaSemanas() {
+  const mapa = treinosPorSemana(), meta = estado.metas.treinosSemana;
+  let w = inicioSemana(hoje()), n = 0;
+  if ((mapa[w] || 0) < meta) w = somarDias(w, -7); // semana atual ainda em andamento
+  while ((mapa[w] || 0) >= meta) { n++; w = somarDias(w, -7); }
+  return n;
+}
+function melhorSequencia() {
+  const mapa = treinosPorSemana(), meta = estado.metas.treinosSemana;
+  const semanas = Object.keys(mapa).sort();
+  if (!semanas.length) return 0;
+  let w = semanas[0], fim = inicioSemana(hoje()), atual = 0, melhor = 0;
+  while (w <= fim) {
+    if ((mapa[w] || 0) >= meta) { atual++; melhor = Math.max(melhor, atual); } else atual = 0;
+    w = somarDias(w, 7);
+  }
+  return melhor;
+}
+const metrosNoMes = ym => estado.natacao.filter(n => n.data.startsWith(ym)).reduce((t, n) => t + num(n.metros), 0);
+const totalMetros = () => estado.natacao.reduce((t, n) => t + num(n.metros), 0);
+function contarRecordes() {
+  const max = {}; let n = 0;
+  [...estado.sessoes].sort((a, b) => a.data.localeCompare(b.data)).forEach(s => {
+    const c = cargaMax(s);
+    if (s.exId in max && c > max[s.exId]) n++;
+    max[s.exId] = Math.max(max[s.exId] ?? 0, c);
+  });
+  return n;
+}
+
+function barra(valor, meta) {
+  const p = meta > 0 ? Math.min(100, Math.round((valor / meta) * 100)) : 0;
+  return `<div class="barra"><div style="width:${p}%"></div></div>`;
+}
+
+// ---------- Motivação ----------
+const FRASES = [
+  'Disciplina é fazer mesmo quando não está com vontade.',
+  'Um treino ruim ainda é melhor que treino nenhum.',
+  'Você não precisa ser extremo, só consistente.',
+  'O corpo alcança o que a mente acredita.',
+  'Cada repetição conta. Cada dia conta.',
+  'Progresso, não perfeição.',
+  'Daqui a 3 meses você vai agradecer por ter começado hoje.',
+  'A dor de hoje é a força de amanhã.',
+  'Não pare quando cansar. Pare quando terminar.',
+  'Pequenos avanços todo dia viram grandes resultados.',
+  'Motivação te faz começar. Hábito te faz continuar.',
+  'Seu único adversário é quem você foi ontem.',
+  'Mais 1 kg ou mais 1 repetição: isso é evoluir.',
+  'Água, sono e constância. O resto vem.',
+  'O difícil é sair de casa. Lá dentro você resolve.',
+  'Quem treina com metas não treina no escuro.',
+  'Respeite o descanso, mas não negocie com a preguiça.',
+  'Cada braçada te deixa mais leve.',
+  'Hoje é um bom dia para bater um recorde.',
+  'Você já venceu a parte mais difícil: decidir ir.',
+];
+const ELOGIOS = ['Boa! 💪', 'Mandou bem! 🔥', 'Registrado. Segue firme! 👊', 'Mais um pra conta! ✅', 'Isso aí! 🚀'];
+function fraseDoDia() {
+  const d = paraData(hoje());
+  const diaDoAno = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
+  return FRASES[diaDoAno % FRASES.length];
+}
+const sortear = lista => lista[Math.floor(Math.random() * lista.length)];
+
+// ---------- Telas ----------
+const TITULOS = { hoje: 'Hoje', exercicios: 'Exercícios', natacao: 'Natação', metas: 'Metas' };
+
+function render() {
+  $('titulo').textContent = TITULOS[aba];
+  document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('ativa', b.dataset.aba === aba));
+  ({ hoje: telaHoje, exercicios: telaExercicios, natacao: telaNatacao, metas: telaMetas })[aba]();
+}
+
+function cartaoSessao(s) {
+  const ex = exPorId(s.exId);
+  const c = cargaMax(s);
+  const trofeu = c > 0 && c >= recorde(s.exId) ? ' <span title="Recorde">🏆</span>' : '';
+  return `<button class="cartao item" data-acao="editar-sessao" data-id="${s.id}">
+    <strong>${escapar(ex.nome)}${trofeu}</strong>
+    <small>${textoSeries(s.series)}</small></button>`;
+}
+function cartaoNatacao(n) {
+  const ritmo = num(n.metros) > 0 && num(n.minutos) > 0 ? ` · ${fmtNum(num(n.minutos) / (num(n.metros) / 100))} min/100 m` : '';
+  return `<button class="cartao item" data-acao="editar-natacao" data-id="${n.id}">
+    <strong>🏊 ${fmtNum(num(n.metros))} m${n.estilo ? ' · ' + escapar(n.estilo) : ''}</strong>
+    <small>${n.minutos ? fmtNum(num(n.minutos)) + ' min' : ''}${ritmo}${n.obs ? ' · ' + escapar(n.obs) : ''}</small></button>`;
+}
+
+function telaHoje() {
+  const d = hoje();
+  const semana = treinosPorSemana()[inicioSemana(d)] || 0;
+  const meta = estado.metas.treinosSemana;
+  const faltam = Math.max(0, meta - semana);
+  const seq = sequenciaSemanas();
+  const msgSemana = faltam === 0 ? 'Meta da semana batida! 🎉' :
+    faltam === 1 ? 'Falta só 1 treino para bater a meta da semana!' : `Faltam ${faltam} treinos para bater a meta da semana.`;
+
+  const sessHoje = estado.sessoes.filter(s => s.data === d);
+  const natHoje = estado.natacao.filter(n => n.data === d);
+  const anteriores = [...diasTreinados()].filter(x => x < d).sort().reverse().slice(0, 5);
+
+  $('conteudo').innerHTML = `
+    <div class="cartao frase">💬 ${fraseDoDia()}</div>
+    <div class="cartao">
+      <div class="linha"><strong>Semana: ${semana}/${meta} treinos</strong>${seq ? `<span class="chip">🔥 ${seq} sem. seguidas</span>` : ''}</div>
+      ${barra(semana, meta)}
+      <small>${msgSemana}</small>
+    </div>
+    <div class="acoes">
+      <button data-acao="novo-exercicio">+ Exercício</button>
+      <button data-acao="nova-natacao" class="contorno">+ Natação</button>
+    </div>
+    <h2>${fmtDia(d)}</h2>
+    ${sessHoje.length || natHoje.length
+      ? sessHoje.map(cartaoSessao).join('') + natHoje.map(cartaoNatacao).join('')
+      : '<p class="vazio">Nenhum registro hoje. Bora? 💪</p>'}
+    ${anteriores.length ? `<h2>Treinos anteriores</h2>${anteriores.map(dia => {
+      const nomes = estado.sessoes.filter(s => s.data === dia).map(s => exPorId(s.exId).nome);
+      const m = estado.natacao.filter(n => n.data === dia).reduce((t, n) => t + num(n.metros), 0);
+      if (m) nomes.push(`Natação ${fmtNum(m)} m`);
+      return `<button class="cartao item" data-acao="ver-dia" data-dia="${dia}"><strong>${fmtDia(dia)}</strong><small>${escapar(nomes.join(', '))}</small></button>`;
+    }).join('')}` : ''}`;
+}
+
+function telaDia(dia) {
+  abrirFolha(`
+    <h2>${fmtDia(dia)}</h2>
+    ${estado.sessoes.filter(s => s.data === dia).map(cartaoSessao).join('')}
+    ${estado.natacao.filter(n => n.data === dia).map(cartaoNatacao).join('')}
+    <div class="acoes"><button class="contorno" data-acao="fechar">Fechar</button></div>`);
+}
+
+function telaExercicios() {
+  $('conteudo').innerHTML = `
+    <input id="busca" type="search" placeholder="Buscar exercício (nome ou apelido)" autocomplete="off">
+    <div id="lista-ex"></div>
+    <div class="acoes"><button class="contorno" data-acao="criar-exercicio">+ Criar exercício</button></div>`;
+  const listar = () => {
+    const q = $('busca').value.trim().toLowerCase();
+    const lista = todosEx().filter(e => !q || (e.nome + ' ' + (e.outros || '')).toLowerCase().includes(q));
+    $('lista-ex').innerHTML = GRUPOS.map(g => {
+      const doGrupo = lista.filter(e => e.grupo === g).sort((a, b) => a.nome.localeCompare(b.nome));
+      if (!doGrupo.length) return '';
+      return `<h2>${g}</h2>` + doGrupo.map(e => {
+        const r = recorde(e.id);
+        return `<button class="cartao item" data-acao="ver-exercicio" data-id="${e.id}">
+          <strong>${escapar(e.nome)}${r ? ` <span class="chip">🏆 ${fmtNum(r)} kg</span>` : ''}</strong>
+          ${e.outros ? `<small>${escapar(e.outros)}</small>` : ''}</button>`;
+      }).join('');
+    }).join('') || '<p class="vazio">Nenhum exercício encontrado.</p>';
+  };
+  $('busca').oninput = listar;
+  listar();
+}
+
+function telaNatacao() {
+  const ym = hoje().slice(0, 7);
+  const doMes = estado.natacao.filter(n => n.data.startsWith(ym));
+  const metros = metrosNoMes(ym), meta = estado.metas.metrosMes;
+  const minutos = doMes.reduce((t, n) => t + num(n.minutos), 0);
+  const lista = [...estado.natacao].sort((a, b) => b.data.localeCompare(a.data));
+  const msg = metros >= meta ? 'Meta do mês batida! 🌊🎉' : `Faltam ${fmtNum(meta - metros)} m para a meta do mês.`;
+  $('conteudo').innerHTML = `
+    <div class="cartao">
+      <div class="linha"><strong>Mês: ${fmtNum(metros)} / ${fmtNum(meta)} m</strong><span class="chip">${doMes.length} ${doMes.length === 1 ? 'treino' : 'treinos'} ·${fmtNum(minutos)} min</span></div>
+      ${barra(metros, meta)}
+      <small>${msg}</small>
+    </div>
+    <div class="acoes"><button data-acao="nova-natacao">+ Registrar natação</button></div>
+    ${lista.length ? lista.map(n => `<div class="rotulo">${fmtDia(n.data)}</div>${cartaoNatacao(n)}`).join('')
+      : '<p class="vazio">Nenhum treino de natação ainda. 🏊</p>'}`;
+}
+
+function telaMetas() {
+  const m = estado.metas;
+  const cargas = Object.entries(m.cargas);
+  const dias = diasTreinados().size, km = totalMetros() / 1000, recs = contarRecordes(), melhor = melhorSequencia();
+  const conquistas = [
+    ['🥇', 'Primeiro treino', dias >= 1], ['💪', '10 treinos', dias >= 10], ['🏅', '50 treinos', dias >= 50],
+    ['👑', '100 treinos', dias >= 100], ['✅', 'Semana completa', melhor >= 1], ['🔥', '4 semanas seguidas', melhor >= 4],
+    ['🏆', 'Primeiro recorde', recs >= 1], ['🚀', '10 recordes', recs >= 10], ['🌊', '1 km nadado', km >= 1],
+    ['🐬', '10 km nadados', km >= 10], ['🦈', '42 km nadados', km >= 42],
+  ];
+  $('conteudo').innerHTML = `
+    <div class="cartao">
+      <label>Treinos por semana (academia + natação)
+        <input id="m-semana" type="number" inputmode="numeric" min="1" max="14" value="${m.treinosSemana}"></label>
+      <label>Natação: metros por mês
+        <input id="m-metros" type="number" inputmode="numeric" min="0" step="100" value="${m.metrosMes}"></label>
+    </div>
+    <h2>Metas de carga</h2>
+    ${cargas.length ? cargas.map(([exId, alvo]) => {
+      const r = recorde(exId);
+      return `<div class="cartao">
+        <div class="linha"><strong>${escapar(exPorId(exId).nome)}</strong><button class="mini" data-acao="remover-meta" data-id="${exId}" aria-label="Remover">✕</button></div>
+        ${barra(r, alvo)}<small>${r >= alvo ? '🎯 Meta batida! Hora de subir a meta.' : `${fmtNum(r)} de ${fmtNum(alvo)} kg`}</small></div>`;
+    }).join('') : '<p class="vazio">Defina uma carga-alvo para um exercício.</p>'}
+    <div class="cartao">
+      <select id="m-ex">${opcoesExercicios()}</select>
+      <div class="linha gap"><input id="m-kg" type="text" inputmode="decimal" placeholder="Meta em kg">
+      <button data-acao="adicionar-meta">Adicionar</button></div>
+    </div>
+    <h2>Conquistas</h2>
+    <div class="conquistas">${conquistas.map(([i, t, ok]) =>
+      `<div class="medalha ${ok ? '' : 'bloqueada'}"><span>${i}</span>${t}</div>`).join('')}</div>
+    <h2>Backup</h2>
+    <div class="cartao">
+      <small>Seus dados ficam neste aparelho. Exporte um backup de vez em quando (a sincronização entre iPhone e PC vem na próxima versão).</small>
+      <div class="acoes">
+        <button class="contorno" data-acao="exportar">Exportar</button>
+        <label class="botao contorno">Importar<input id="inp-importar" type="file" accept="application/json" hidden></label>
+      </div>
+    </div>`;
+  $('m-semana').onchange = e => { estado.metas.treinosSemana = Math.max(1, Math.round(num(e.target.value))); salvar(); avisar('Meta semanal atualizada.'); };
+  $('m-metros').onchange = e => { estado.metas.metrosMes = Math.max(0, num(e.target.value)); salvar(); avisar('Meta de natação atualizada.'); };
+  $('inp-importar').onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { estado = await Dados.importar(f); render(); avisar('Backup importado.'); }
+    catch { alert('Arquivo inválido.'); }
+    e.target.value = '';
+  };
+}
+
+// ---------- Folha (janela por cima) ----------
+function abrirFolha(html) {
+  $('folha-conteudo').innerHTML = html;
+  if (!folha.open) folha.showModal();
+  folha.scrollTop = 0;
+}
+function fecharFolha() { folha.close(); render(); }
+
+// Registrar / editar exercício
+function linhaSerie(i, x = {}) {
+  return `<div class="serie"><span>${i + 1}ª</span>
+    <input class="s-carga" type="text" inputmode="decimal" placeholder="kg" value="${escapar(x.carga ?? '')}">
+    <span>×</span>
+    <input class="s-reps" type="text" inputmode="numeric" placeholder="reps" value="${escapar(x.reps ?? '')}">
+    <button class="mini" data-acao="remover-serie" aria-label="Remover série">✕</button></div>`;
+}
+function lerSeries() {
+  return [...document.querySelectorAll('#f-series .serie')].map(l => ({
+    carga: l.querySelector('.s-carga').value.trim(), reps: l.querySelector('.s-reps').value.trim(),
+  }));
+}
+function desenharSeries(series) {
+  $('f-series').innerHTML = series.map((x, i) => linhaSerie(i, x)).join('');
+}
+
+function infoExercicio(exId, ignorarId) {
+  const u = ultimaVez(exId, ignorarId), r = recorde(exId, ignorarId), alvo = estado.metas.cargas[exId];
+  if (!u) return `<small>Primeira vez neste exercício. Comece leve e capriche na execução.</small>`;
+  return `<small>Última vez (${fmtData(u.data)}): ${textoSeries(u.series)}</small>
+    <small>🏆 Recorde: ${fmtNum(r)} kg${alvo ? ` · 🎯 Meta: ${fmtNum(alvo)} kg` : ''}</small>
+    <button class="link" data-acao="repetir-ultima">↺ Repetir a última vez</button>`;
+}
+
+let edicao = null; // sessão em edição
+function abrirRegistro(id, exIdInicial) {
+  const s = estado.sessoes.find(x => x.id === id);
+  const ultimoEx = sessoesOrdenadas()[0]?.exId;
+  edicao = s ? structuredClone(s) : { id: null, data: hoje(), exId: exIdInicial || ultimoEx || EXERCICIOS[0].id, series: [{}, {}, {}] };
+  abrirFolha(`
+    <h2>${s ? 'Editar' : 'Registrar'} exercício</h2>
+    <label>Exercício<select id="f-ex">${opcoesExercicios(edicao.exId)}</select></label>
+    <button class="link" data-acao="como-fazer">❓ Como fazer este exercício?</button>
+    <div id="f-como" class="info" hidden></div>
+    <div id="f-info" class="info"></div>
+    <label>Data<input id="f-data" type="date" value="${edicao.data}"></label>
+    <div class="rotulo">Séries (carga × repetições)</div>
+    <div id="f-series"></div>
+    <button class="contorno largo" data-acao="adicionar-serie">+ Série</button>
+    <div class="acoes">
+      <button data-acao="salvar-sessao">Salvar</button>
+      <button class="contorno" data-acao="fechar">Cancelar</button>
+    </div>
+    ${s ? '<button class="perigo largo" data-acao="excluir-sessao">Excluir registro</button>' : ''}`);
+  desenharSeries(edicao.series);
+  const atualizarInfo = () => { $('f-info').innerHTML = infoExercicio($('f-ex').value, edicao.id); $('f-como').hidden = true; };
+  $('f-ex').onchange = atualizarInfo;
+  atualizarInfo();
+}
+
+function salvarSessao() {
+  const exId = $('f-ex').value, data = $('f-data').value || hoje();
+  const series = lerSeries().filter(x => num(x.reps) > 0 || num(x.carga) > 0)
+    .map(x => ({ carga: num(x.carga), reps: Math.round(num(x.reps)) }));
+  if (!series.length) { alert('Preencha pelo menos uma série.'); return; }
+
+  const antes = recorde(exId, edicao.id), primeira = !ultimaVez(exId, edicao.id);
+  const semanaAntes = treinosPorSemana()[inicioSemana(data)] || 0;
+  const reg = { id: edicao.id || uid(), data, exId, series };
+  const i = estado.sessoes.findIndex(x => x.id === reg.id);
+  if (i >= 0) estado.sessoes[i] = reg; else estado.sessoes.push(reg);
+  salvar();
+
+  const nova = cargaMax(reg), alvo = estado.metas.cargas[exId], nome = exPorId(exId).nome;
+  const semanaDepois = treinosPorSemana()[inicioSemana(data)] || 0;
+  if (alvo && nova >= alvo && antes < alvo) avisar(`🎯 Meta batida no ${nome}: ${fmtNum(nova)} kg!`);
+  else if (!primeira && nova > antes) avisar(`🏆 Novo recorde no ${nome}: ${fmtNum(nova)} kg!`);
+  else if (semanaAntes < estado.metas.treinosSemana && semanaDepois >= estado.metas.treinosSemana) avisar('🎉 Meta da semana batida!');
+  else if (primeira) avisar(`Primeiro registro de ${nome}. Bom começo! 💪`);
+  else avisar(sortear(ELOGIOS));
+  fecharFolha();
+}
+
+// Detalhe do exercício
+function abrirExercicio(id) {
+  const e = exPorId(id);
+  const hist = sessoesOrdenadas().filter(s => s.exId === id).slice(0, 10);
+  const r = recorde(id), alvo = estado.metas.cargas[id];
+  const video = 'https://www.youtube.com/results?search_query=' + encodeURIComponent('como fazer ' + e.nome + ' academia');
+  const proprio = estado.meusExercicios.some(x => x.id === id);
+  abrirFolha(`
+    <h2>${escapar(e.nome)}</h2>
+    <div class="linha"><span class="chip">${escapar(e.grupo)}</span>${e.outros ? `<small>${escapar(e.outros)}</small>` : ''}</div>
+    ${e.como?.length ? `<ol class="passos">${e.como.map(p => `<li>${escapar(p)}</li>`).join('')}</ol>` : ''}
+    ${e.dica ? `<p class="dica">💡 ${escapar(e.dica)}</p>` : ''}
+    <a class="botao contorno largo" href="${video}" target="_blank" rel="noopener">▶️ Ver vídeo de exemplo</a>
+    <div class="rotulo">Seu histórico${r ? ` · 🏆 ${fmtNum(r)} kg` : ''}${alvo ? ` · 🎯 ${fmtNum(alvo)} kg` : ''}</div>
+    ${hist.length ? hist.map(s => `<div class="hist"><span>${fmtData(s.data)}</span><small>${textoSeries(s.series)}</small></div>`).join('')
+      : '<p class="vazio">Ainda sem registros.</p>'}
+    <div class="acoes">
+      <button data-acao="registrar-este" data-id="${id}">Registrar agora</button>
+      <button class="contorno" data-acao="fechar">Fechar</button>
+    </div>
+    ${proprio ? `<button class="perigo largo" data-acao="excluir-exercicio" data-id="${id}">Excluir exercício</button>` : ''}`);
+}
+
+function abrirCriarExercicio() {
+  abrirFolha(`
+    <h2>Criar exercício</h2>
+    <label>Nome<input id="c-nome" type="text" placeholder="Ex.: Remada na máquina"></label>
+    <label>Grupo<select id="c-grupo">${GRUPOS.map(g => `<option>${g}</option>`).join('')}</select></label>
+    <label>Como fazer (um passo por linha)<textarea id="c-como" rows="4"></textarea></label>
+    <div class="acoes">
+      <button data-acao="salvar-exercicio">Salvar</button>
+      <button class="contorno" data-acao="fechar">Cancelar</button>
+    </div>`);
+}
+
+// Natação
+let edicaoNat = null;
+const ESTILOS = ['Crawl', 'Costas', 'Peito', 'Borboleta', 'Medley', 'Misto', 'Educativos'];
+function abrirNatacao(id) {
+  const n = estado.natacao.find(x => x.id === id);
+  edicaoNat = n || { id: null, data: hoje(), metros: '', minutos: '', estilo: 'Crawl', obs: '' };
+  abrirFolha(`
+    <h2>${n ? 'Editar' : 'Registrar'} natação</h2>
+    <label>Data<input id="n-data" type="date" value="${edicaoNat.data}"></label>
+    <div class="linha gap">
+      <label>Distância (m)<input id="n-metros" type="text" inputmode="numeric" value="${escapar(edicaoNat.metros)}" placeholder="1000"></label>
+      <label>Tempo (min)<input id="n-min" type="text" inputmode="decimal" value="${escapar(edicaoNat.minutos)}" placeholder="40"></label>
+    </div>
+    <label>Estilo principal<select id="n-estilo">${ESTILOS.map(s => `<option ${s === edicaoNat.estilo ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+    <label>Observação<input id="n-obs" type="text" value="${escapar(edicaoNat.obs)}" placeholder="Ex.: 10 × 100 m, intervalo 20 s"></label>
+    <div class="acoes">
+      <button data-acao="salvar-natacao">Salvar</button>
+      <button class="contorno" data-acao="fechar">Cancelar</button>
+    </div>
+    ${n ? '<button class="perigo largo" data-acao="excluir-natacao">Excluir registro</button>' : ''}`);
+}
+function salvarNatacao() {
+  const metros = num($('n-metros').value);
+  if (metros <= 0) { alert('Informe a distância em metros.'); return; }
+  const data = $('n-data').value || hoje();
+  const ym = data.slice(0, 7), meta = estado.metas.metrosMes;
+  const mesAntes = metrosNoMes(ym) - (edicaoNat.id ? num(edicaoNat.metros) : 0);
+  const semanaAntes = treinosPorSemana()[inicioSemana(data)] || 0;
+  const reg = { id: edicaoNat.id || uid(), data, metros, minutos: num($('n-min').value), estilo: $('n-estilo').value, obs: $('n-obs').value.trim() };
+  const i = estado.natacao.findIndex(x => x.id === reg.id);
+  if (i >= 0) estado.natacao[i] = reg; else estado.natacao.push(reg);
+  salvar();
+  const mesDepois = metrosNoMes(ym);
+  const semanaDepois = treinosPorSemana()[inicioSemana(data)] || 0;
+  if (meta && mesAntes < meta && mesDepois >= meta) avisar('🌊 Meta de natação do mês batida!');
+  else if (semanaAntes < estado.metas.treinosSemana && semanaDepois >= estado.metas.treinosSemana) avisar('🎉 Meta da semana batida!');
+  else avisar(`🏊 ${fmtNum(metros)} m registrados. No mês: ${fmtNum(mesDepois)} m.`);
+  fecharFolha();
+}
+
+// ---------- Ações (cliques) ----------
+const ACOES = {
+  'novo-exercicio': () => abrirRegistro(null),
+  'nova-natacao': () => abrirNatacao(null),
+  'editar-sessao': el => abrirRegistro(el.dataset.id),
+  'editar-natacao': el => abrirNatacao(el.dataset.id),
+  'ver-dia': el => telaDia(el.dataset.dia),
+  'ver-exercicio': el => abrirExercicio(el.dataset.id),
+  'registrar-este': el => abrirRegistro(null, el.dataset.id),
+  'criar-exercicio': abrirCriarExercicio,
+  'fechar': fecharFolha,
+  'adicionar-serie': () => {
+    const s = lerSeries();
+    s.push({ ...(s[s.length - 1] || {}) }); // copia a série anterior
+    desenharSeries(s);
+  },
+  'remover-serie': el => {
+    const linhas = [...document.querySelectorAll('#f-series .serie')];
+    const s = lerSeries();
+    s.splice(linhas.indexOf(el.closest('.serie')), 1);
+    desenharSeries(s.length ? s : [{}]);
+  },
+  'repetir-ultima': () => {
+    const u = ultimaVez($('f-ex').value, edicao.id);
+    if (u) desenharSeries(u.series);
+  },
+  'como-fazer': () => {
+    const box = $('f-como');
+    if (!box.hidden) { box.hidden = true; return; }
+    const e = exPorId($('f-ex').value);
+    const video = 'https://www.youtube.com/results?search_query=' + encodeURIComponent('como fazer ' + e.nome + ' academia');
+    box.innerHTML = `${e.como?.length ? `<ol class="passos">${e.como.map(p => `<li>${escapar(p)}</li>`).join('')}</ol>` : ''}
+      ${e.dica ? `<p class="dica">💡 ${escapar(e.dica)}</p>` : ''}
+      <a class="link" href="${video}" target="_blank" rel="noopener">▶️ Ver vídeo de exemplo</a>`;
+    box.hidden = false;
+  },
+  'salvar-sessao': salvarSessao,
+  'excluir-sessao': () => {
+    if (!confirm('Excluir este registro?')) return;
+    estado.sessoes = estado.sessoes.filter(x => x.id !== edicao.id);
+    salvar(); fecharFolha();
+  },
+  'salvar-natacao': salvarNatacao,
+  'excluir-natacao': () => {
+    if (!confirm('Excluir este registro?')) return;
+    estado.natacao = estado.natacao.filter(x => x.id !== edicaoNat.id);
+    salvar(); fecharFolha();
+  },
+  'salvar-exercicio': () => {
+    const nome = $('c-nome').value.trim();
+    if (!nome) { alert('Dê um nome ao exercício.'); return; }
+    estado.meusExercicios.push({
+      id: 'meu-' + uid(), nome, outros: 'Criado por você', grupo: $('c-grupo').value,
+      como: $('c-como').value.split('\n').map(x => x.trim()).filter(Boolean), dica: '',
+    });
+    salvar(); avisar('Exercício criado.'); fecharFolha();
+  },
+  'excluir-exercicio': el => {
+    if (!confirm('Excluir este exercício? Os registros dele continuam no histórico.')) return;
+    estado.meusExercicios = estado.meusExercicios.filter(x => x.id !== el.dataset.id);
+    salvar(); fecharFolha();
+  },
+  'adicionar-meta': () => {
+    const kg = num($('m-kg').value);
+    if (kg <= 0) { alert('Informe a meta em kg.'); return; }
+    estado.metas.cargas[$('m-ex').value] = kg;
+    salvar(); render(); avisar('Meta de carga adicionada. 🎯');
+  },
+  'remover-meta': el => { delete estado.metas.cargas[el.dataset.id]; salvar(); render(); },
+  'exportar': () => Dados.exportar(),
+};
+
+document.addEventListener('click', e => {
+  const aBtn = e.target.closest('#abas button');
+  if (aBtn) { aba = aBtn.dataset.aba; render(); window.scrollTo(0, 0); return; }
+  const el = e.target.closest('[data-acao]');
+  if (el && ACOES[el.dataset.acao]) { e.preventDefault(); ACOES[el.dataset.acao](el); }
+});
+// Toque fora da folha fecha
+folha.addEventListener('click', e => { if (e.target === folha) fecharFolha(); });
+folha.addEventListener('cancel', e => { e.preventDefault(); fecharFolha(); });
+
+render();
