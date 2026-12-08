@@ -455,8 +455,44 @@ function salvarNatacao() {
   fecharFolha();
 }
 
+// ---------- Melhorias (anotações sobre o app) ----------
+function abrirMelhorias() {
+  const lista = [...estado.melhorias].reverse();
+  abrirFolha(`
+    <h2>💡 Melhorias do app</h2>
+    <label>O que melhorar ou o que faltou?<textarea id="i-texto" rows="3" placeholder="Ex.: queria um timer de descanso"></textarea></label>
+    <button class="largo" data-acao="salvar-melhoria">Anotar</button>
+    ${lista.map(m => `<div class="cartao"><div class="linha"><small>${fmtData(m.data)} · ${escapar(m.tela)}</small>
+      <button class="mini" data-acao="remover-melhoria" data-id="${m.id}" aria-label="Remover">✕</button></div>
+      <div>${escapar(m.texto)}</div></div>`).join('') || '<p class="vazio">Nenhuma anotação ainda.</p>'}
+    <div class="acoes">
+      ${lista.length ? '<button data-acao="copiar-melhorias">📋 Copiar tudo</button>' : ''}
+      <button class="contorno" data-acao="fechar">Fechar</button>
+    </div>`);
+}
+const textoMelhorias = () => 'Melhorias do app Treino:
+' +
+  estado.melhorias.map(m => `- (${fmtData(m.data)}, ${m.tela}) ${m.texto}`).join('
+');
+
 // ---------- Ações (cliques) ----------
 const ACOES = {
+  'melhorias': abrirMelhorias,
+  'salvar-melhoria': () => {
+    const texto = $('i-texto').value.trim();
+    if (!texto) return;
+    estado.melhorias.push({ id: uid(), data: hoje(), tela: TITULOS[aba], texto });
+    salvar(); abrirMelhorias(); avisar('Anotado! 💡');
+  },
+  'remover-melhoria': el => {
+    if (!confirm('Remover esta anotação?')) return;
+    estado.melhorias = estado.melhorias.filter(m => m.id !== el.dataset.id);
+    salvar(); abrirMelhorias();
+  },
+  'copiar-melhorias': async () => {
+    try { await navigator.clipboard.writeText(textoMelhorias()); alert('Copiado! Agora é só colar no Claude.'); }
+    catch { prompt('Copie o texto:', textoMelhorias()); }
+  },
   'novo-exercicio': () => abrirRegistro(null),
   'nova-natacao': () => abrirNatacao(null),
   'editar-sessao': el => abrirRegistro(el.dataset.id),

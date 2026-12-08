@@ -6,6 +6,7 @@ const Dados = (() => {
     sessoes: [],          // { id, data:'AAAA-MM-DD', exId, series:[{ carga, reps }] }
     natacao: [],          // { id, data, metros, minutos, estilo, obs }
     metas: { treinosSemana: 4, metrosMes: 8000, cargas: {} }, // cargas: { exId: kg }
+    melhorias: [],        // { id, data, tela, texto }
     meusExercicios: [],   // { id, nome, outros, grupo, como:[], dica }
   };
 
@@ -18,6 +19,7 @@ const Dados = (() => {
       metas: { ...p.metas, ...(d.metas || {}), cargas: { ...(d.metas?.cargas || {}) } },
       sessoes: Array.isArray(d.sessoes) ? d.sessoes : [],
       natacao: Array.isArray(d.natacao) ? d.natacao : [],
+      melhorias: Array.isArray(d.melhorias) ? d.melhorias : [],
       meusExercicios: Array.isArray(d.meusExercicios) ? d.meusExercicios : [],
     };
   }
