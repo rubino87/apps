@@ -42,6 +42,12 @@ function avisar(msg) {
 const todosEx = () => [...EXERCICIOS, ...estado.meusExercicios];
 const exPorId = id => todosEx().find(e => e.id === id) || { id, nome: '(exercício removido)', grupo: '', como: [] };
 
+// Fotos de início e fim do movimento (só os exercícios da biblioteca têm)
+const temFoto = id => EXERCICIOS.some(e => e.id === id);
+const miniatura = id => temFoto(id) ? `<img class="mini-foto" src="img/${id}-1.jpg" alt="" loading="lazy">` : '';
+const animacao = id => temFoto(id) ? `<div class="anim" role="img" aria-label="Início e fim do movimento">
+  <img src="img/${id}-0.jpg" alt=""><img src="img/${id}-1.jpg" alt=""></div>` : '';
+
 function opcoesExercicios(selecionado) {
   const lista = todosEx();
   return GRUPOS.map(g => {
@@ -189,7 +195,7 @@ function abrirFicha(id) {
         <small>${x.minutos ? x.minutos + ' min' : 'Cardio'}</small></button>`;
       const u = ultimaVez(x.exId);
       return `<button class="cartao item" data-acao="registrar-da-ficha" data-id="${id}" data-i="${i}">
-        <strong>${feitoHoje(x.exId) ? '✅ ' : ''}${escapar(exPorId(x.exId).nome)}</strong>
+        ${miniatura(x.exId)}<strong>${feitoHoje(x.exId) ? '✅ ' : ''}${escapar(exPorId(x.exId).nome)}</strong>
         <small>${x.series} × ${x.reps || '—'}${u ? ` · última carga: ${fmtNum(cargaMax(u))} kg` : ''}</small></button>`;
     }).join('')}
     <div class="timer" id="timer-folha"></div>
@@ -363,7 +369,7 @@ function telaExercicios() {
       return `<h2>${g}</h2>` + doGrupo.map(e => {
         const r = recorde(e.id);
         return `<button class="cartao item" data-acao="ver-exercicio" data-id="${e.id}">
-          <strong>${escapar(e.nome)}${r ? ` <span class="chip">🏆 ${fmtNum(r)} kg</span>` : ''}</strong>
+          ${miniatura(e.id)}<strong>${escapar(e.nome)}${r ? ` <span class="chip">🏆 ${fmtNum(r)} kg</span>` : ''}</strong>
           ${e.outros ? `<small>${escapar(e.outros)}</small>` : ''}</button>`;
       }).join('');
     }).join('') || '<p class="vazio">Nenhum exercício encontrado.</p>';
@@ -540,6 +546,7 @@ function abrirExercicio(id) {
   abrirFolha(`
     <h2>${escapar(e.nome)}</h2>
     <div class="linha"><span class="chip">${escapar(e.grupo)}</span>${e.outros ? `<small>${escapar(e.outros)}</small>` : ''}</div>
+    ${animacao(id)}
     ${e.como?.length ? `<ol class="passos">${e.como.map(p => `<li>${escapar(p)}</li>`).join('')}</ol>` : ''}
     ${e.dica ? `<p class="dica">💡 ${escapar(e.dica)}</p>` : ''}
     <a class="botao contorno largo" href="${video}" target="_blank" rel="noopener">▶️ Ver vídeo de exemplo</a>
@@ -730,7 +737,7 @@ const ACOES = {
     if (!box.hidden) { box.hidden = true; return; }
     const e = exPorId($('f-ex').value);
     const video = 'https://www.youtube.com/results?search_query=' + encodeURIComponent('como fazer ' + e.nome + ' academia');
-    box.innerHTML = `${e.como?.length ? `<ol class="passos">${e.como.map(p => `<li>${escapar(p)}</li>`).join('')}</ol>` : ''}
+    box.innerHTML = `${animacao(e.id)}${e.como?.length ? `<ol class="passos">${e.como.map(p => `<li>${escapar(p)}</li>`).join('')}</ol>` : ''}
       ${e.dica ? `<p class="dica">💡 ${escapar(e.dica)}</p>` : ''}
       <a class="link" href="${video}" target="_blank" rel="noopener">▶️ Ver vídeo de exemplo</a>`;
     box.hidden = false;
