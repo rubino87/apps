@@ -1,4 +1,4 @@
-// Dados locais do app (ficam no aparelho). Na v2 entra a sincronização (Supabase).
+// Dados locais do app (ficam no aparelho). A sincronização fica em sync.js.
 const Dados = (() => {
   const CHAVE = 'app:treino';
   const PADRAO = {
@@ -8,7 +8,9 @@ const Dados = (() => {
     metas: { treinosSemana: 4, metrosMes: 8000, cargas: {} }, // cargas: { exId: kg }
     melhorias: [],        // { id, data, tela, texto }
     meusExercicios: [],   // { id, nome, outros, grupo, como:[], dica }
+    excluidos: {},        // { id: quando } para a exclusão valer nos outros aparelhos
   };
+  const LISTAS = ['sessoes', 'natacao', 'melhorias', 'meusExercicios'];
 
   // Garante que dados antigos ou importados tenham todos os campos
   function completar(d) {
@@ -21,6 +23,7 @@ const Dados = (() => {
       natacao: Array.isArray(d.natacao) ? d.natacao : [],
       melhorias: Array.isArray(d.melhorias) ? d.melhorias : [],
       meusExercicios: Array.isArray(d.meusExercicios) ? d.meusExercicios : [],
+      excluidos: { ...(d.excluidos || {}) },
     };
   }
 
@@ -29,8 +32,61 @@ const Dados = (() => {
     catch { return structuredClone(PADRAO); }
   }
 
+  const gravar = dados => localStorage.setItem(CHAVE, JSON.stringify(dados));
+
+  // Texto estável (o banco reordena as chaves), ignorando o carimbo "mod"
+  function assinatura(v) {
+    if (Array.isArray(v)) return '[' + v.map(assinatura).join() + ']';
+    if (v && typeof v === 'object') {
+      return '{' + Object.keys(v).filter(k => k !== 'mod').sort().map(k => k + ':' + assinatura(v[k])).join() + '}';
+    }
+    return JSON.stringify(v);
+  }
+
+  // Compara com o que estava salvo e carimba o que mudou ou foi excluído
   function salvar(dados) {
-    localStorage.setItem(CHAVE, JSON.stringify(dados));
+    const antes = ler(), agora = Date.now();
+    for (const lista of LISTAS) {
+      const velhos = new Map(antes[lista].map(x => [x.id, x]));
+      for (const item of dados[lista]) {
+        const v = velhos.get(item.id);
+        item.mod = v && assinatura(v) === assinatura(item) ? v.mod || 0 : agora;
+        velhos.delete(item.id);
+        delete dados.excluidos[item.id];
+      }
+      for (const id of velhos.keys()) dados.excluidos[id] = agora;
+    }
+    dados.metas.mod = assinatura(antes.metas) === assinatura(dados.metas) ? antes.metas.mod || 0 : agora;
+    gravar(dados);
+  }
+
+  // Junta dois conjuntos de dados: vale a versão mais recente de cada registro
+  function mesclar(a, b) {
+    a = completar(a); b = completar(b);
+    const r = completar(a);
+    for (const [id, quando] of Object.entries(b.excluidos)) r.excluidos[id] = Math.max(quando, r.excluidos[id] || 0);
+    for (const lista of LISTAS) {
+      const mapa = new Map(a[lista].map(x => [x.id, x]));
+      for (const x of b[lista]) {
+        const atual = mapa.get(x.id);
+        if (!atual || (x.mod || 0) > (atual.mod || 0)) mapa.set(x.id, x);
+      }
+      r[lista] = [...mapa.values()].filter(x => !(x.id in r.excluidos) || (x.mod || 0) > r.excluidos[x.id]);
+    }
+    const ma = a.metas.mod || 0, mb = b.metas.mod || 0;
+    const padrao = assinatura(a.metas) === assinatura(completar(null).metas);
+    if (mb > ma || (mb === ma && padrao)) r.metas = b.metas;
+    return r;
+  }
+
+  // Mesmo conteúdo, sem importar a ordem dos registros
+  function iguais(a, b) {
+    const normal = d => {
+      const c = completar(d);
+      for (const l of LISTAS) c[l] = [...c[l]].sort((x, y) => String(x.id).localeCompare(String(y.id)));
+      return assinatura(c);
+    };
+    return normal(a) === normal(b);
   }
 
   async function exportar() {
@@ -50,13 +106,20 @@ const Dados = (() => {
   async function importar(file) {
     const bruto = JSON.parse(await file.text());
     if (!bruto || !Array.isArray(bruto.sessoes)) throw new Error('formato');
-    const dados = completar(bruto);
+    // Soma o backup ao que já existe (inclusive trazendo de volta o que foi excluído)
+    const backup = completar(bruto);
+    const dados = ler();
+    for (const lista of LISTAS) {
+      const ids = new Set(backup[lista].map(x => x.id));
+      dados[lista] = [...dados[lista].filter(x => !ids.has(x.id)), ...backup[lista]];
+    }
+    dados.metas = backup.metas;
     salvar(dados);
-    return dados;
+    return ler();
   }
 
   // Pede ao navegador para não apagar os dados
   navigator.storage?.persist?.();
 
-  return { ler, salvar, exportar, importar };
+  return { ler, salvar, gravar, mesclar, iguais, exportar, importar };
 })();

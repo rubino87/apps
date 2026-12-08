@@ -28,7 +28,7 @@ function inicioSemana(s) { // segunda-feira
 }
 function somarDias(s, n) { const dt = paraData(s); dt.setDate(dt.getDate() + n); return paraTexto(dt); }
 
-function salvar() { Dados.salvar(estado); }
+function salvar() { Dados.salvar(estado); Sync.agendar(); }
 
 function avisar(msg) {
   const el = $('aviso');
@@ -279,20 +279,23 @@ function telaMetas() {
     <h2>Conquistas</h2>
     <div class="conquistas">${conquistas.map(([i, t, ok]) =>
       `<div class="medalha ${ok ? '' : 'bloqueada'}"><span>${i}</span>${t}</div>`).join('')}</div>
+    <h2>Sincronização</h2>
+    <div class="cartao" id="sync"></div>
     <h2>Backup</h2>
     <div class="cartao">
-      <small>Seus dados ficam neste aparelho. Exporte um backup de vez em quando (a sincronização entre iPhone e PC vem na próxima versão).</small>
+      <small>Mesmo com a sincronização, vale exportar um backup de vez em quando.</small>
       <div class="acoes">
         <button class="contorno" data-acao="exportar">Exportar</button>
         <label class="botao contorno">Importar<input id="inp-importar" type="file" accept="application/json" hidden></label>
       </div>
     </div>`;
+  Sync.desenhar();
   $('m-semana').onchange = e => { estado.metas.treinosSemana = Math.max(1, Math.round(num(e.target.value))); salvar(); avisar('Meta semanal atualizada.'); };
   $('m-metros').onchange = e => { estado.metas.metrosMes = Math.max(0, num(e.target.value)); salvar(); avisar('Meta de natação atualizada.'); };
   $('inp-importar').onchange = async e => {
     const f = e.target.files[0];
     if (!f) return;
-    try { estado = await Dados.importar(f); render(); avisar('Backup importado.'); }
+    try { estado = await Dados.importar(f); Sync.agendar(); render(); avisar('Backup importado.'); }
     catch { alert('Arquivo inválido.'); }
     e.target.value = '';
   };
@@ -559,6 +562,9 @@ const ACOES = {
   },
   'remover-meta': el => { delete estado.metas.cargas[el.dataset.id]; salvar(); render(); },
   'exportar': () => Dados.exportar(),
+  'entrar': () => Sync.entrar($('l-email').value.trim(), $('l-senha').value),
+  'sair': () => Sync.sair(),
+  'sincronizar': () => Sync.sincronizar(),
 };
 
 document.addEventListener('click', e => {
@@ -572,3 +578,4 @@ folha.addEventListener('click', e => { if (e.target === folha) fecharFolha(); })
 folha.addEventListener('cancel', e => { e.preventDefault(); fecharFolha(); });
 
 render();
+Sync.iniciar(() => { estado = Dados.ler(); if (!folha.open) render(); });
