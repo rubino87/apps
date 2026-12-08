@@ -470,10 +470,8 @@ function abrirMelhorias() {
       <button class="contorno" data-acao="fechar">Fechar</button>
     </div>`);
 }
-const textoMelhorias = () => 'Melhorias do app Treino:
-' +
-  estado.melhorias.map(m => `- (${fmtData(m.data)}, ${m.tela}) ${m.texto}`).join('
-');
+const textoMelhorias = () => 'Melhorias do app Treino:\n' +
+  estado.melhorias.map(m => `- (${fmtData(m.data)}, ${m.tela}) ${m.texto}`).join('\n');
 
 // ---------- Ações (cliques) ----------
 const ACOES = {
