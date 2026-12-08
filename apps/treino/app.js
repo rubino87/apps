@@ -67,6 +67,17 @@ function recorde(exId, ignorarId) {
 function ultimaVez(exId, ignorarId) {
   return sessoesOrdenadas().find(s => s.exId === exId && s.id !== ignorarId);
 }
+const notaDe = exId => estado.notas.find(n => n.id === 'nota-' + exId)?.texto || '';
+// Apagar o texto guarda a nota vazia, para valer também nos outros aparelhos
+function salvarNota(exId, texto) {
+  texto = texto.trim();
+  if (texto === notaDe(exId)) return;
+  const n = estado.notas.find(x => x.id === 'nota-' + exId);
+  if (n) n.texto = texto; else estado.notas.push({ id: 'nota-' + exId, texto });
+  salvar();
+  avisar('📝 Anotação salva.');
+}
+const campoNota = exId => `<label>📝 Anotação deste exercício<input id="f-nota" type="text" value="${escapar(notaDe(exId))}" placeholder="Ex.: banco no furo 3"></label>`;
 const textoSeries = series => series.map(x => `${fmtNum(num(x.carga))} kg × ${x.reps}`).join(' · ');
 
 // ---------- Contagens e metas ----------
@@ -196,7 +207,8 @@ function abrirFicha(id) {
       const u = ultimaVez(x.exId);
       return `<button class="cartao item" data-acao="registrar-da-ficha" data-id="${id}" data-i="${i}">
         ${miniatura(x.exId)}<strong>${feitoHoje(x.exId) ? '✅ ' : ''}${escapar(exPorId(x.exId).nome)}</strong>
-        <small>${x.series} × ${x.reps || '—'}${u ? ` · última carga: ${fmtNum(cargaMax(u))} kg` : ''}</small></button>`;
+        <small>${x.series} × ${x.reps || '—'}${u ? ` · última carga: ${fmtNum(cargaMax(u))} kg` : ''}</small>
+        ${notaDe(x.exId) ? `<small>📝 ${escapar(notaDe(x.exId))}</small>` : ''}</button>`;
     }).join('')}
     <div class="timer" id="timer-folha"></div>
     <div class="acoes">
@@ -489,12 +501,16 @@ function abrirRegistro(id, exIdInicial, daFicha) {
   const ultimoEx = sessoesOrdenadas()[0]?.exId;
   edicao = s ? structuredClone(s) : { id: null, data: hoje(), exId: exIdInicial || ultimoEx || EXERCICIOS[0].id, series: [{}, {}, {}] };
   if (daFicha) Object.assign(edicao, daFicha, { voltar: daFicha.ficha });
+  // Registro novo fora da ficha já vem com as séries da última vez
+  const seriesIniciais = exId => ultimaVez(exId)?.series || [{}, {}, {}];
+  if (!s && !daFicha) edicao.series = seriesIniciais(edicao.exId);
   abrirFolha(`
     <h2>${s ? 'Editar' : 'Registrar'} exercício</h2>
     <label>Exercício<select id="f-ex">${opcoesExercicios(edicao.exId)}</select></label>
     <button class="link" data-acao="como-fazer">❓ Como fazer este exercício?</button>
     <div id="f-como" class="info" hidden></div>
     <div id="f-info" class="info"></div>
+    <div id="f-nota-caixa"></div>
     <label>Data<input id="f-data" type="date" value="${edicao.data}"></label>
     <div class="rotulo">Séries (carga × repetições)</div>
     <div id="f-series"></div>
@@ -507,8 +523,22 @@ function abrirRegistro(id, exIdInicial, daFicha) {
     ${s ? '<button class="perigo largo" data-acao="excluir-sessao">Excluir registro</button>' : ''}`);
   desenharSeries(edicao.series);
   Timer.desenhar();
-  const atualizarInfo = () => { $('f-info').innerHTML = infoExercicio($('f-ex').value, edicao.id); $('f-como').hidden = true; };
-  $('f-ex').onchange = atualizarInfo;
+  let preenchido = JSON.stringify(lerSeries());
+  const atualizarInfo = () => {
+    const exId = $('f-ex').value;
+    $('f-info').innerHTML = infoExercicio(exId, edicao.id);
+    $('f-como').hidden = true;
+    $('f-nota-caixa').innerHTML = campoNota(exId);
+    $('f-nota').onchange = e => salvarNota(exId, e.target.value);
+  };
+  // Ao trocar o exercício, só substitui as séries se você ainda não mexeu nelas
+  $('f-ex').onchange = () => {
+    if (!s && JSON.stringify(lerSeries()) === preenchido) {
+      desenharSeries(seriesIniciais($('f-ex').value));
+      preenchido = JSON.stringify(lerSeries());
+    }
+    atualizarInfo();
+  };
   atualizarInfo();
 }
 
@@ -547,6 +577,7 @@ function abrirExercicio(id) {
     <h2>${escapar(e.nome)}</h2>
     <div class="linha"><span class="chip">${escapar(e.grupo)}</span>${e.outros ? `<small>${escapar(e.outros)}</small>` : ''}</div>
     ${animacao(id)}
+    ${campoNota(id)}
     ${e.como?.length ? `<ol class="passos">${e.como.map(p => `<li>${escapar(p)}</li>`).join('')}</ol>` : ''}
     ${e.dica ? `<p class="dica">💡 ${escapar(e.dica)}</p>` : ''}
     <a class="botao contorno largo" href="${video}" target="_blank" rel="noopener">▶️ Ver vídeo de exemplo</a>
@@ -559,6 +590,7 @@ function abrirExercicio(id) {
       <button class="contorno" data-acao="fechar">Fechar</button>
     </div>
     ${proprio ? `<button class="perigo largo" data-acao="excluir-exercicio" data-id="${id}">Excluir exercício</button>` : ''}`);
+  $('f-nota').onchange = ev => salvarNota(id, ev.target.value);
   Grafico.desenhar($('grafico'), estado.sessoes.filter(s => s.exId === id), alvo);
 }
 

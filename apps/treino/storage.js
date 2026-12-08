@@ -10,9 +10,10 @@ const Dados = (() => {
     melhorias: [],        // { id, data, tela, texto }
     meusExercicios: [],   // { id, nome, outros, grupo, como:[], dica }
     fichas: [],           // { id:'A'|'B'|'C', nome, itens:[{ exId, series, reps }] }
+    notas: [],            // { id:'nota-<exId>', texto } anotação fixa do exercício
     excluidos: {},        // { id: quando } para a exclusão valer nos outros aparelhos
   };
-  const LISTAS = ['sessoes', 'natacao', 'cardio', 'melhorias', 'meusExercicios', 'fichas'];
+  const LISTAS = ['sessoes', 'natacao', 'cardio', 'melhorias', 'meusExercicios', 'fichas', 'notas'];
 
   // Garante que dados antigos ou importados tenham todos os campos
   function completar(d) {
@@ -27,6 +28,7 @@ const Dados = (() => {
       melhorias: Array.isArray(d.melhorias) ? d.melhorias : [],
       meusExercicios: Array.isArray(d.meusExercicios) ? d.meusExercicios : [],
       fichas: Array.isArray(d.fichas) ? d.fichas : [],
+      notas: Array.isArray(d.notas) ? d.notas : [],
       excluidos: { ...(d.excluidos || {}) },
     };
   }
