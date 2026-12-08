@@ -137,3 +137,16 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
   background: var(--texto); color: var(--fundo); padding: 12px 18px; border-radius: 14px;
   font-weight: 600; max-width: 90vw; text-align: center; box-shadow: 0 6px 24px rgba(0,0,0,.25);
 }
+
+/* Timer de descanso */
+.tempos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.tempos button { padding: 0; font-size: 15px; }
+.contagem { display: flex; align-items: center; gap: 8px; background: var(--cor); color: #fff; border-radius: var(--raio); padding: 8px 8px 8px 16px; }
+.contagem strong { flex: 1; font-size: 26px; font-variant-numeric: tabular-nums; }
+.contagem button { background: rgba(255,255,255,.22); }
+.contagem.acabou { animation: piscar 1s ease-in-out infinite alternate; }
+@keyframes piscar { to { filter: brightness(1.35); } }
+#timer-folha { margin-top: 10px; }
+#timer-flutuante { position: fixed; z-index: 10; left: 16px; right: 16px; max-width: 528px; margin: 0 auto; bottom: calc(var(--abas) + env(safe-area-inset-bottom) + 10px); }
+.com-timer main { padding-bottom: calc(var(--abas) + env(safe-area-inset-bottom) + 100px); }
+.com-timer .aviso { bottom: calc(var(--abas) + env(safe-area-inset-bottom) + 84px); }

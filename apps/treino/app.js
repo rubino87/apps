@@ -349,12 +349,14 @@ function abrirRegistro(id, exIdInicial) {
     <div class="rotulo">Séries (carga × repetições)</div>
     <div id="f-series"></div>
     <button class="contorno largo" data-acao="adicionar-serie">+ Série</button>
+    <div class="timer" id="timer-folha"></div>
     <div class="acoes">
       <button data-acao="salvar-sessao">Salvar</button>
       <button class="contorno" data-acao="fechar">Cancelar</button>
     </div>
     ${s ? '<button class="perigo largo" data-acao="excluir-sessao">Excluir registro</button>' : ''}`);
   desenharSeries(edicao.series);
+  Timer.desenhar();
   const atualizarInfo = () => { $('f-info').innerHTML = infoExercicio($('f-ex').value, edicao.id); $('f-como').hidden = true; };
   $('f-ex').onchange = atualizarInfo;
   atualizarInfo();
@@ -528,6 +530,9 @@ const ACOES = {
       <a class="link" href="${video}" target="_blank" rel="noopener">▶️ Ver vídeo de exemplo</a>`;
     box.hidden = false;
   },
+  'timer-iniciar': el => Timer.iniciar(Number(el.dataset.seg)),
+  'timer-mais': () => Timer.mais(),
+  'timer-parar': () => Timer.parar(),
   'salvar-sessao': salvarSessao,
   'excluir-sessao': () => {
     if (!confirm('Excluir este registro?')) return;
@@ -578,4 +583,5 @@ folha.addEventListener('click', e => { if (e.target === folha) fecharFolha(); })
 folha.addEventListener('cancel', e => { e.preventDefault(); fecharFolha(); });
 
 render();
+Timer.retomar();
 Sync.iniciar(() => { estado = Dados.ler(); if (!folha.open) render(); });
