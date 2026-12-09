@@ -1,5 +1,5 @@
 // Cache offline. SUBA A VERSAO a cada publicação para o iPhone baixar a versão nova.
-const VERSAO = 'treino-v10';
+const VERSAO = 'treino-v11';
 const ARQUIVOS = [
   './', 'index.html', 'style.css', 'app.js', 'storage.js', 'sync.js', 'exercicios.js', 'timer.js', 'grafico.js', 'manifest.webmanifest',
   'icones/icon-180.png', 'icones/icon-192.png', 'icones/icon-512.png'

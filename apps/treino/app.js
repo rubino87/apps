@@ -119,6 +119,31 @@ function contarRecordes() {
   return n;
 }
 
+function anel(p, r, w) {
+  const d = (r + w) * 2, c = 2 * Math.PI * r, f = Math.min(1, Math.max(0, p));
+  return `<svg width="${d}" height="${d}" viewBox="0 0 ${d} ${d}" aria-hidden="true">
+    <circle cx="${d / 2}" cy="${d / 2}" r="${r}" fill="none" stroke="var(--cor)" stroke-opacity=".16" stroke-width="${w}"/>
+    <circle cx="${d / 2}" cy="${d / 2}" r="${r}" fill="none" stroke="var(--cor)" stroke-width="${w}" stroke-linecap="round"
+      stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${d / 2} ${d / 2})"/></svg>`;
+}
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const fmtEyebrow = s => { const dt = paraData(s); return `${DIAS_LONGOS[dt.getDay()]} · ${dt.getDate()} ${MESES[dt.getMonth()]}`; };
+function volumeSemana(ini) {
+  const fim = somarDias(ini, 6);
+  return estado.sessoes.filter(s => s.data >= ini && s.data <= fim)
+    .reduce((t, s) => t + s.series.reduce((u, x) => u + num(x.carga) * num(x.reps), 0), 0);
+}
+const fmtVolume = kg => kg >= 1000 ? `${fmtNum(kg / 1000)}<span> t</span>` : `${fmtNum(kg)}<span> kg</span>`;
+function calendarioSemana() {
+  const ini = inicioSemana(hoje()), treinados = diasTreinados();
+  const letras = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+  return `<div class="cartao semana">${letras.map((l, i) => {
+    const d = somarDias(ini, i);
+    return `<span class="${treinados.has(d) ? 'feito' : ''} ${d === hoje() ? 'hoje' : ''}"><small>${l}</small><b>${paraData(d).getDate()}</b><i></i></span>`;
+  }).join('')}</div>`;
+}
+
 function barra(valor, meta) {
   const p = meta > 0 ? Math.min(100, Math.round((valor / meta) * 100)) : 0;
   return `<div class="barra"><div style="width:${p}%"></div></div>`;
@@ -183,11 +208,17 @@ function fichaDaVez() {
 
 function blocoFichas() {
   const vez = fichaDaVez();
-  return `<h2>Fichas</h2><div class="fichas">${LETRAS.map(l => {
+  const f = vez && fichaPorId(vez);
+  const feitos = f ? f.itens.filter(x => feitoHoje(x.exId)).length : 0;
+  const card = f && f.itens.length ? `<div class="vez-card">
+      <small>Ficha da vez</small>
+      <h3><span>${vez}</span> ${escapar(f.nome || 'Treino ' + vez)}</h3>
+      <small style="text-transform:none;letter-spacing:0;font-size:13px">${f.itens.length} exercícios${feitos ? ` · ${feitos} feitos hoje` : ''}</small>
+      <button class="comecar" data-acao="ver-ficha" data-id="${vez}">▶ ${feitos ? 'Continuar treino' : 'Começar treino'}</button></div>` : '';
+  return `${card}<div class="fichas">${LETRAS.map(l => {
     const f = fichaPorId(l);
-    return `<button class="cartao ${l === vez ? 'vez' : ''}" data-acao="ver-ficha" data-id="${l}">
-      <strong>${l}</strong><small>${f.itens.length ? escapar(f.nome || f.itens.length + ' exerc.') : 'Montar'}</small>
-      ${l === vez ? '<span class="chip">da vez</span>' : ''}</button>`;
+    return `<button class="${l === vez ? 'vez' : ''}" data-acao="ver-ficha" data-id="${l}">
+      <strong>${l}</strong><small>${f.itens.length ? escapar(f.nome || f.itens.length + ' exerc.') : 'Montar'}</small></button>`;
   }).join('')}</div>`;
 }
 
@@ -292,6 +323,8 @@ const TITULOS = { hoje: 'Hoje', exercicios: 'Exercícios', natacao: 'Natação',
 
 function render() {
   $('titulo').textContent = TITULOS[aba];
+  $('eyebrow').textContent = aba === 'hoje' ? fmtEyebrow(hoje()) : '';
+  $('eyebrow').hidden = aba !== 'hoje';
   document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('ativa', b.dataset.aba === aba));
   ({ hoje: telaHoje, exercicios: telaExercicios, natacao: telaNatacao, metas: telaMetas })[aba]();
 }
@@ -332,24 +365,29 @@ function telaHoje() {
   const cardioHoje = estado.cardio.filter(c => c.data === d);
   const anteriores = [...diasTreinados()].filter(x => x < d).sort().reverse().slice(0, 5);
 
+  const vol = volumeSemana(inicioSemana(d));
   $('conteudo').innerHTML = `
-    <div class="cartao frase">💬 ${fraseDoDia()}</div>
-    <div class="cartao">
-      <div class="linha"><strong>Semana: ${semana}/${meta} treinos</strong>${seq ? `<span class="chip">🔥 ${seq} sem. seguidas</span>` : ''}</div>
-      ${barra(semana, meta)}
-      <small>${msgSemana}</small>
+    ${calendarioSemana()}
+    <div class="painel">
+      <div class="anel">${anel(meta ? semana / meta : 0, 58, 12)}<p><b>${semana}<span>/${meta}</span></b><small>TREINOS</small></p></div>
+      <div class="numeros">
+        <p><b>${seq}</b><small>${seq === 1 ? 'semana seguida' : 'semanas seguidas'}</small></p>
+        <p><b>${fmtVolume(vol)}</b><small>volume na semana</small></p>
+      </div>
     </div>
+    <small class="msg-semana">${msgSemana}</small>
     <div class="acoes">
       <button data-acao="novo-exercicio">+ Exercício</button>
       <button data-acao="novo-cardio" class="contorno">+ Cardio</button>
       <button data-acao="nova-natacao" class="contorno">+ Natação</button>
     </div>
     ${blocoFichas()}
-    <h2>${fmtDia(d)}</h2>
+    <h2 class="dia">${fmtDia(d)}</h2>
     ${sessHoje.length || cardioHoje.length || natHoje.length
       ? sessHoje.map(cartaoSessao).join('') + cardioHoje.map(cartaoCardio).join('') + natHoje.map(cartaoNatacao).join('')
-      : '<p class="vazio">Nenhum registro hoje. Bora? 💪</p>'}
-    ${anteriores.length ? `<h2>Treinos anteriores</h2>${anteriores.map(dia => {
+      : `<p class="vazio">Nenhum registro hoje. Bora? 💪</p>`}
+    <div class="cartao frase">${fraseDoDia()}</div>
+    ${anteriores.length ? `<h2 class="dia">Treinos anteriores</h2>${anteriores.map(dia => {
       const nomes = estado.sessoes.filter(s => s.data === dia).map(s => exPorId(s.exId).nome);
       estado.cardio.filter(c => c.data === dia).forEach(c => nomes.push(`${infoCardio(c.tipo)[1]} ${fmtNum(num(c.minutos))} min`));
       const m = estado.natacao.filter(n => n.data === dia).reduce((t, n) => t + num(n.metros), 0);

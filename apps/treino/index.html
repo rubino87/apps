@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Treino</title>
-  <meta name="theme-color" content="#FF5A1F">
+  <meta name="theme-color" content="#0a0b0d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,17 +16,17 @@
 </head>
 <body>
   <header class="topo">
-    <h1 id="titulo">Hoje</h1>
-    <button class="btn-ideia" data-acao="melhorias" aria-label="Anotar melhoria">💡</button>
+    <div><small id="eyebrow"></small><h1 id="titulo">Hoje</h1></div>
+    <button class="btn-ideia" data-acao="melhorias" aria-label="Anotar melhoria"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 11c.5.5.5 1 .5 1h6s0-.5.5-1A6 6 0 0012 3z"/></svg></button>
   </header>
 
   <main id="conteudo"></main>
 
   <nav class="abas" id="abas">
-    <button data-aba="hoje" class="ativa"><span>🏋️</span>Hoje</button>
-    <button data-aba="exercicios"><span>📖</span>Exercícios</button>
-    <button data-aba="natacao"><span>🏊</span>Natação</button>
-    <button data-aba="metas"><span>🎯</span>Metas</button>
+    <button data-aba="hoje" class="ativa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/></svg>Hoje</button>
+    <button data-aba="exercicios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h14v15H6a2 2 0 00-2 2zM4 20a2 2 0 002 1h14"/></svg>Exercícios</button>
+    <button data-aba="natacao"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 17 21 17M6 12l6-5 3 4"/><circle cx="17" cy="6" r="2"/></svg>Natação</button>
+    <button data-aba="metas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Metas</button>
   </nav>
 
   <dialog id="folha"><div id="folha-conteudo"></div></dialog>
