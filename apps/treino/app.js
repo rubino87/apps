@@ -174,6 +174,38 @@ function resumoSemana() {
     ${listaGrupos ? `<small>💪 ${escapar(listaGrupos)}</small>` : ''}
     ${comp ? `<small class="comp">${comp}</small>` : ''}</div>`;
 }
+let mesSel = null; // primeiro dia do mês aberto na folha do calendário mensal
+function telaMes() {
+  const hj = hoje(), base = mesSel || hj.slice(0, 8) + '01';
+  const treinados = diasTreinados(), porSemana = treinosPorSemana(), meta = estado.metas.treinosSemana;
+  const dt = paraData(base), ym = base.slice(0, 7);
+  const ultimo = paraTexto(new Date(dt.getFullYear(), dt.getMonth() + 1, 0));
+  const diasMes = [...treinados].filter(d => d.startsWith(ym)).length;
+  const semanasOk = new Set();
+  let linhas = '', ini = inicioSemana(base);
+  while (ini <= ultimo) {
+    const n = porSemana[ini] || 0, ok = n >= meta;
+    if (ok) semanasOk.add(ini);
+    let cel = '';
+    for (let i = 0; i < 7; i++) {
+      const d = somarDias(ini, i);
+      cel += d.startsWith(ym)
+        ? `<button data-acao="sel-dia-mes" data-dia="${d}" class="${treinados.has(d) ? 'feito' : ''} ${d === hj ? 'hoje' : ''}">${paraData(d).getDate()}</button>`
+        : '<span></span>';
+    }
+    linhas += `<div class="mes-linha">${cel}<em class="${ok ? 'ok' : ''}">${n}/${meta}</em></div>`;
+    ini = somarDias(ini, 7);
+  }
+  abrirFolha(`
+    <div class="semana-nav"><button data-acao="mes-ant" aria-label="Mês anterior">‹</button>
+      <span>${MESES[dt.getMonth()]} ${dt.getFullYear()}</span>
+      <button data-acao="mes-prox" aria-label="Próximo mês">›</button></div>
+    <div class="cartao mes">
+      <div class="mes-linha cab">${['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map(l => `<small>${l}</small>`).join('')}<em>sem.</em></div>
+      ${linhas}</div>
+    <small>${diasMes} ${diasMes === 1 ? 'dia treinado' : 'dias treinados'} no mês · ${semanasOk.size} ${semanasOk.size === 1 ? 'semana' : 'semanas'} com a meta batida. Toque num dia para ver os registros.</small>
+    <div class="acoes"><button class="contorno" data-acao="fechar">Fechar</button></div>`);
+}
 let diaSel = null; // dia aberto no calendário (null = hoje)
 function calendarioSemana() {
   const sel = diaSel || hoje(), ini = inicioSemana(sel), treinados = diasTreinados();
@@ -184,6 +216,7 @@ function calendarioSemana() {
   return `<div class="semana-nav"><button data-acao="sem-ant" aria-label="Semana anterior">‹</button>
     <span>${titulo}</span>
     ${naAtual && !diaSel ? '' : `<button class="hoje-btn" data-acao="sem-hoje">Hoje</button>`}
+    <button class="hoje-btn" data-acao="mes">Mês</button>
     <button data-acao="sem-prox" aria-label="Próxima semana">›</button></div>
   <div class="cartao semana">${letras.map((l, i) => {
     const d = somarDias(ini, i);
@@ -825,6 +858,10 @@ const ACOES = {
   'sel-dia': el => { diaSel = el.dataset.dia === hoje() ? null : el.dataset.dia; render(); },
   'sem-ant': () => { diaSel = somarDias(diaSel || hoje(), -7); render(); },
   'sem-prox': () => { const n = somarDias(diaSel || hoje(), 7); diaSel = inicioSemana(n) === inicioSemana(hoje()) ? null : n; render(); },
+  'mes': () => { mesSel = (diaSel || hoje()).slice(0, 8) + '01'; telaMes(); },
+  'mes-ant': () => { const d = paraData(mesSel); d.setMonth(d.getMonth() - 1); mesSel = paraTexto(d); telaMes(); },
+  'mes-prox': () => { const d = paraData(mesSel); d.setMonth(d.getMonth() + 1); mesSel = paraTexto(d); telaMes(); },
+  'sel-dia-mes': el => { diaSel = el.dataset.dia === hoje() ? null : el.dataset.dia; fecharFolha(); },
   'sem-hoje': () => { diaSel = null; render(); },
   'ver-dia': el => telaDia(el.dataset.dia),
   'ver-exercicio': el => abrirExercicio(el.dataset.id),
