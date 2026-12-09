@@ -135,6 +135,45 @@ function volumeSemana(ini) {
     .reduce((t, s) => t + s.series.reduce((u, x) => u + num(x.carga) * num(x.reps), 0), 0);
 }
 const fmtVolume = kg => kg >= 1000 ? `${fmtNum(kg / 1000)}<span> t</span>` : `${fmtNum(kg)}<span> kg</span>`;
+function resumoSemana() {
+  const ini = inicioSemana(diaSel || hoje()), fim = somarDias(ini, 6), ant = somarDias(ini, -7);
+  const noPeriodo = (d, i, f) => d >= i && d <= f;
+  const sess = estado.sessoes.filter(s => noPeriodo(s.data, ini, fim));
+  const card = estado.cardio.filter(c => noPeriodo(c.data, ini, fim));
+  const nat = estado.natacao.filter(n => noPeriodo(n.data, ini, fim));
+  if (!sess.length && !card.length && !nat.length) return '';
+  const dias = [...diasTreinados()].filter(d => noPeriodo(d, ini, fim)).length;
+  const meta = estado.metas.treinosSemana;
+  const vol = volumeSemana(ini), volAnt = volumeSemana(ant);
+  const series = sess.reduce((t, s) => t + s.series.length, 0);
+  const minCardio = card.reduce((t, c) => t + num(c.minutos), 0);
+  const metros = nat.reduce((t, n) => t + num(n.metros), 0);
+  let recordes = 0;
+  sess.forEach(s => {
+    const antes = estado.sessoes.filter(x => x.exId === s.exId && x.data < s.data);
+    if (antes.length && cargaMax(s) > Math.max(...antes.map(cargaMax))) recordes++;
+  });
+  const grupos = {};
+  sess.forEach(s => { const g = exPorId(s.exId).grupo; if (g) grupos[g] = (grupos[g] || 0) + 1; });
+  const listaGrupos = Object.entries(grupos).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${g} (${n})`).join(' · ');
+  let comp = '';
+  if (volAnt > 0 && vol > 0) {
+    const p = Math.round((vol / volAnt - 1) * 100);
+    comp = p === 0 ? 'Mesmo volume da semana anterior.' : `${p > 0 ? '▲' : '▼'} ${Math.abs(p)}% de volume vs. semana anterior.`;
+  }
+  const itens = [
+    [`${dias}<span>/${meta}</span>`, 'dias de treino'],
+    [series, 'séries'],
+    [fmtVolume(vol), 'volume'],
+    minCardio ? [`${fmtNum(minCardio)}<span> min</span>`, 'cardio'] : null,
+    metros ? [`${fmtNum(metros)}<span> m</span>`, 'natação'] : null,
+    recordes ? [recordes, recordes === 1 ? 'recorde 🏆' : 'recordes 🏆'] : null,
+  ].filter(Boolean);
+  return `<div class="cartao resumo"><h3>Resumo da semana</h3>
+    <div class="resumo-grade">${itens.map(([v, r]) => `<p><b>${v}</b><small>${r}</small></p>`).join('')}</div>
+    ${listaGrupos ? `<small>💪 ${escapar(listaGrupos)}</small>` : ''}
+    ${comp ? `<small class="comp">${comp}</small>` : ''}</div>`;
+}
 let diaSel = null; // dia aberto no calendário (null = hoje)
 function calendarioSemana() {
   const sel = diaSel || hoje(), ini = inicioSemana(sel), treinados = diasTreinados();
@@ -384,6 +423,7 @@ function telaHoje() {
       </div>
     </div>
     <small class="msg-semana">${msgSemana}</small>
+    ${resumoSemana()}
     <div class="acoes">
       <button data-acao="novo-exercicio">+ Exercício</button>
       <button data-acao="novo-cardio" class="contorno">+ Cardio</button>

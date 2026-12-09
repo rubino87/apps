@@ -243,3 +243,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .fichas .vez .chip { display: none; }
 
 h2.dia { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); margin: 22px 6px 10px; }
+
+.resumo h3 { margin: 0 0 10px; font-size: 16px; }
+.resumo-grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; margin-bottom: 10px; }
+.resumo-grade p { margin: 0; }
+.resumo-grade b { font-size: 22px; display: block; }
+.resumo-grade b span { font-size: 13px; color: var(--suave); font-weight: 500; }
+.resumo .comp { color: var(--cor); margin-top: 6px; }
