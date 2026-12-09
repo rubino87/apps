@@ -135,12 +135,20 @@ function volumeSemana(ini) {
     .reduce((t, s) => t + s.series.reduce((u, x) => u + num(x.carga) * num(x.reps), 0), 0);
 }
 const fmtVolume = kg => kg >= 1000 ? `${fmtNum(kg / 1000)}<span> t</span>` : `${fmtNum(kg)}<span> kg</span>`;
+let diaSel = null; // dia aberto no calendário (null = hoje)
 function calendarioSemana() {
-  const ini = inicioSemana(hoje()), treinados = diasTreinados();
+  const sel = diaSel || hoje(), ini = inicioSemana(sel), treinados = diasTreinados();
   const letras = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
-  return `<div class="cartao semana">${letras.map((l, i) => {
+  const fim = somarDias(ini, 6), a = paraData(ini), z = paraData(fim);
+  const titulo = a.getMonth() === z.getMonth() ? `${a.getDate()} – ${z.getDate()} ${MESES[z.getMonth()]}` : `${a.getDate()} ${MESES[a.getMonth()]} – ${z.getDate()} ${MESES[z.getMonth()]}`;
+  const naAtual = ini === inicioSemana(hoje());
+  return `<div class="semana-nav"><button data-acao="sem-ant" aria-label="Semana anterior">‹</button>
+    <span>${titulo}</span>
+    ${naAtual && !diaSel ? '' : `<button class="hoje-btn" data-acao="sem-hoje">Hoje</button>`}
+    <button data-acao="sem-prox" aria-label="Próxima semana">›</button></div>
+  <div class="cartao semana">${letras.map((l, i) => {
     const d = somarDias(ini, i);
-    return `<span class="${treinados.has(d) ? 'feito' : ''} ${d === hoje() ? 'hoje' : ''}"><small>${l}</small><b>${paraData(d).getDate()}</b><i></i></span>`;
+    return `<button data-acao="sel-dia" data-dia="${d}" class="${treinados.has(d) ? 'feito' : ''} ${d === hoje() ? 'hoje' : ''} ${d === sel ? 'sel' : ''}"><small>${l}</small><b>${paraData(d).getDate()}</b><i></i></button>`;
   }).join('')}</div>`;
 }
 
@@ -352,7 +360,7 @@ function cartaoCardio(c) {
 }
 
 function telaHoje() {
-  const d = hoje();
+  const d = hoje(), sel = diaSel || d;
   const semana = treinosPorSemana()[inicioSemana(d)] || 0;
   const meta = estado.metas.treinosSemana;
   const faltam = Math.max(0, meta - semana);
@@ -360,9 +368,9 @@ function telaHoje() {
   const msgSemana = faltam === 0 ? 'Meta da semana batida! 🎉' :
     faltam === 1 ? 'Falta só 1 treino para bater a meta da semana!' : `Faltam ${faltam} treinos para bater a meta da semana.`;
 
-  const sessHoje = estado.sessoes.filter(s => s.data === d);
-  const natHoje = estado.natacao.filter(n => n.data === d);
-  const cardioHoje = estado.cardio.filter(c => c.data === d);
+  const sessHoje = estado.sessoes.filter(s => s.data === sel);
+  const natHoje = estado.natacao.filter(n => n.data === sel);
+  const cardioHoje = estado.cardio.filter(c => c.data === sel);
   const anteriores = [...diasTreinados()].filter(x => x < d).sort().reverse().slice(0, 5);
 
   const vol = volumeSemana(inicioSemana(d));
@@ -382,10 +390,10 @@ function telaHoje() {
       <button data-acao="nova-natacao" class="contorno">+ Natação</button>
     </div>
     ${blocoFichas()}
-    <h2 class="dia">${fmtDia(d)}</h2>
+    <h2 class="dia">${sel === d ? fmtDia(d) : fmtDia(sel) + ' · histórico'}</h2>
     ${sessHoje.length || cardioHoje.length || natHoje.length
       ? sessHoje.map(cartaoSessao).join('') + cardioHoje.map(cartaoCardio).join('') + natHoje.map(cartaoNatacao).join('')
-      : `<p class="vazio">Nenhum registro hoje. Bora? 💪</p>`}
+      : `<p class="vazio">${sel === d ? 'Nenhum registro hoje. Bora? 💪' : sel > d ? 'Dia ainda não chegou.' : 'Nenhum registro neste dia.'}</p>`}
     <div class="cartao frase">${fraseDoDia()}</div>
     ${anteriores.length ? `<h2 class="dia">Treinos anteriores</h2>${anteriores.map(dia => {
       const nomes = estado.sessoes.filter(s => s.data === dia).map(s => exPorId(s.exId).nome);
@@ -774,6 +782,10 @@ const ACOES = {
   },
   'editar-sessao': el => abrirRegistro(el.dataset.id),
   'editar-natacao': el => abrirNatacao(el.dataset.id),
+  'sel-dia': el => { diaSel = el.dataset.dia === hoje() ? null : el.dataset.dia; render(); },
+  'sem-ant': () => { diaSel = somarDias(diaSel || hoje(), -7); render(); },
+  'sem-prox': () => { const n = somarDias(diaSel || hoje(), 7); diaSel = inicioSemana(n) === inicioSemana(hoje()) ? null : n; render(); },
+  'sem-hoje': () => { diaSel = null; render(); },
   'ver-dia': el => telaDia(el.dataset.dia),
   'ver-exercicio': el => abrirExercicio(el.dataset.id),
   'registrar-este': el => abrirRegistro(null, el.dataset.id),
