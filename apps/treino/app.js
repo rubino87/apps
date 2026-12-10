@@ -63,6 +63,8 @@ function opcoesExercicios(selecionado) {
 const semAcento = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const combina = (texto, busca) => semAcento(busca).split(/\s+/).every(p => semAcento(texto).includes(p));
 
+const textoBusca = e => `${e.outros || ''} ${APELIDOS[e.id] || ''}`;
+
 // Troca a lista do <select> por um botão que abre a busca. O select continua guardando o valor.
 function comBusca(select) {
   const botao = document.createElement('button');
@@ -78,7 +80,7 @@ function abrirSeletor(select, aoEscolher) {
   const caixa = $('seletor'), busca = $('sel-busca'), lista = $('sel-lista');
   const opcoes = [...select.options].map(o => ({
     id: o.value, nome: o.textContent, grupo: o.parentElement.label,
-    outros: tipoCardio(o.value) ? 'cardio' : exPorId(o.value).outros || '',
+    outros: tipoCardio(o.value) ? 'cardio' : textoBusca(exPorId(o.value)),
   }));
   const listar = () => {
     const q = busca.value.trim();
@@ -311,7 +313,7 @@ const sortear = lista => lista[Math.floor(Math.random() * lista.length)];
 const LETRAS = ['A', 'B', 'C'];
 const fichaPorId = id => estado.fichas.find(f => f.id === id) || { id, nome: '', itens: [] };
 // Na ficha, cardio entra como exId 'cardio-<tipo>' com minutos no lugar de séries × reps
-const CARDIOS = { esteira: ['🏃', 'Esteira'], bicicleta: ['🚴', 'Bicicleta'], eliptico: ['🚶', 'Elíptico'], escada: ['🪜', 'Escada'], outro: ['❤️', 'Outro cardio'] };
+const CARDIOS = { esteira: ['🏃', 'Esteira'], bicicleta: ['🚴', 'Bicicleta'], eliptico: ['🚶', 'Elíptico (Transport)'], escada: ['🪜', 'Escada'], outro: ['❤️', 'Outro cardio'] };
 const tipoCardio = exId => String(exId).startsWith('cardio-') ? exId.slice(7) : null;
 const infoCardio = tipo => CARDIOS[tipo] || CARDIOS.outro;
 const opcoesCardio = selecionado => `<optgroup label="Cardio">${Object.entries(CARDIOS).map(([t, [, nome]]) =>
@@ -341,7 +343,7 @@ function blocoFichas() {
       <small>Ficha da vez</small>
       <h3><span>${vez}</span> ${escapar(f.nome || 'Treino ' + vez)}</h3>
       <small style="text-transform:none;letter-spacing:0;font-size:13px">${f.itens.length} exercícios${feitos ? ` · ${feitos} feitos hoje` : ''}</small>
-      <button class="comecar" data-acao="ver-ficha" data-id="${vez}">▶ ${feitos ? 'Continuar treino' : 'Começar treino'}</button></div>` : '';
+      <button class="comecar" data-acao="ver-ficha" data-id="${vez}">${feitos === f.itens.length ? 'Treino concluído ✅' : feitos ? '▶ Continuar treino' : '▶ Começar treino'}</button></div>` : '';
   return `${card}<div class="fichas">${LETRAS.map(l => {
     const f = fichaPorId(l);
     return `<button class="${l === vez ? 'vez' : ''}" data-acao="ver-ficha" data-id="${l}">
@@ -541,7 +543,7 @@ function telaExercicios() {
     <div class="acoes"><button class="contorno" data-acao="criar-exercicio">+ Criar exercício</button></div>`;
   const listar = () => {
     const q = $('busca').value.trim();
-    const lista = todosEx().filter(e => !q || combina(e.nome + ' ' + (e.outros || ''), q));
+    const lista = todosEx().filter(e => !q || combina(e.nome + ' ' + textoBusca(e), q));
     $('lista-ex').innerHTML = GRUPOS.map(g => {
       const doGrupo = lista.filter(e => e.grupo === g).sort((a, b) => a.nome.localeCompare(b.nome));
       if (!doGrupo.length) return '';
