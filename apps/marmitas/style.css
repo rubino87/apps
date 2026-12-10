@@ -91,3 +91,10 @@ dialog::backdrop { background: rgba(59, 42, 32, .55); }
 li { margin-bottom: 8px; }
 li::marker { color: var(--cor); font-weight: 700; }
 .dica { background: var(--creme); border-radius: 14px; padding: 10px 14px; }
+
+#sync small { display: block; margin-top: 6px; }
+#sync label { display: block; margin-bottom: 8px; color: var(--suave); font-size: 14px; }
+#sync input { display: block; width: 100%; min-height: 46px; margin-top: 4px; padding: 10px 12px; font-size: 16px;
+  border: 1px solid var(--borda); border-radius: 12px; background: #fff; color: var(--texto); }
+#sync .largo { margin-top: 4px; }
+#sync .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

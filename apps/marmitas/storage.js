@@ -1,16 +1,50 @@
-// Dados locais do app (ficam no aparelho). Uma chave por app.
+// Dados locais do app (ficam no aparelho). A sincronização fica em sync.js.
+// Cada campo guarda em "mod" quando mudou; ao juntar dois aparelhos, vale o mais recente.
 const Dados = (() => {
   const CHAVE = 'app:marmitas';
-  const PADRAO = { versao: 1, itens: [] };
+  const CAMPOS = ['atual', 'travados', 'historico', 'bloqueados', 'comprado', 'feito', 'inicio', 'marmitas'];
+
+  // Texto estável: o banco reordena as chaves dos objetos
+  function assinatura(v) {
+    if (Array.isArray(v)) return '[' + v.map(assinatura).join() + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => k + ':' + assinatura(v[k])).join() + '}';
+    return JSON.stringify(v ?? null);
+  }
 
   function ler() {
-    try { return JSON.parse(localStorage.getItem(CHAVE)) || structuredClone(PADRAO); }
-    catch { return structuredClone(PADRAO); }
+    try {
+      const d = JSON.parse(localStorage.getItem(CHAVE)) || {};
+      // Dados salvos antes da sincronização valem mais que os de um aparelho novo
+      if (!d.mod && d.atual) d.mod = Object.fromEntries(CAMPOS.map(c => [c, 1]));
+      return d;
+    } catch { return {}; }
   }
 
+  const gravar = dados => localStorage.setItem(CHAVE, JSON.stringify(dados));
+
+  // Carimba só o que mudou em relação ao que estava salvo
   function salvar(dados) {
-    localStorage.setItem(CHAVE, JSON.stringify(dados));
+    const antes = ler(), agora = Date.now();
+    dados.mod = { ...antes.mod };
+    for (const c of CAMPOS) if (assinatura(antes[c]) !== assinatura(dados[c])) dados.mod[c] = agora;
+    gravar(dados);
   }
+
+  // Empate: vale "b" (o que está na nuvem). O histórico soma as semanas dos dois.
+  function mesclar(a, b) {
+    const r = { ...a, mod: { ...a.mod } };
+    for (const c of CAMPOS) {
+      const ma = a.mod?.[c] || 0, mb = b.mod?.[c] || 0;
+      if (c in b && mb >= ma) { r[c] = b[c]; r.mod[c] = mb; }
+    }
+    const semanas = new Map();
+    const [velho, novo] = (a.mod?.historico || 0) > (b.mod?.historico || 0) ? [b, a] : [a, b];
+    for (const h of [...(velho.historico || []), ...(novo.historico || [])]) semanas.set(h.data, h);
+    r.historico = [...semanas.values()].sort((x, y) => x.data.localeCompare(y.data)).slice(-12);
+    return r;
+  }
+
+  const iguais = (a, b) => assinatura(a) === assinatura(b);
 
   async function exportar() {
     const texto = JSON.stringify(ler(), null, 2);
@@ -28,12 +62,13 @@ const Dados = (() => {
 
   async function importar(file) {
     const dados = JSON.parse(await file.text());
+    if (!dados || !Array.isArray(dados.atual)) throw new Error('formato');
     salvar(dados);
-    return dados;
+    return ler();
   }
 
   // Pede ao navegador para não apagar os dados
   navigator.storage?.persist?.();
 
-  return { ler, salvar, exportar, importar };
+  return { ler, salvar, gravar, mesclar, iguais, exportar, importar };
 })();

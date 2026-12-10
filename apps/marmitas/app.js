@@ -1,4 +1,4 @@
-// Marmitas — v2 (10/12/2026): visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
+// Marmitas — v3 (10/12/2026): sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
 const VAGAS = ['p', 'p', 'p', 'c', 'c', 'f', 's', 's'];
 const TIPOS = { p: 'Proteína', c: 'Acompanhamento', f: 'Feijão', s: 'Salada / legume' };
 const EQUIP = { forno: 'Forno', air: 'Airfryer', pe: 'Pressão elétrica', pp: 'Panela de pressão', boca: 'Fogão' };
@@ -11,7 +11,7 @@ let estado = { ...structuredClone(PADRAO), ...Dados.ler() };
 let aba = 'cardapio';
 
 const $ = s => document.querySelector(s);
-const salvar = () => Dados.salvar(estado);
+const salvar = () => { Dados.salvar(estado); Sync.agendar(); };
 const sorteia = l => l[Math.floor(Math.random() * l.length)];
 const duracao = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
 
@@ -48,7 +48,7 @@ function agendar(ids) {
 }
 
 // ---------- Sugestão de cardápio ----------
-function sugerir() {
+function sugerir(automatico) {
   const recentes = estado.historico.slice(-2).flatMap(h => h.ids);
   const livres = tipo => RECEITAS.filter(r => r.tipo === tipo && !estado.bloqueados.includes(r.id));
   let melhor = null, nota = Infinity;
@@ -75,7 +75,8 @@ function sugerir() {
   estado.comprado = {};
   estado.feito = {};
   estado.inicio = null;
-  salvar();
+  if (automatico === true) Dados.gravar(estado);
+  else salvar();
 }
 
 // Quantas porções cada vaga rende: divide as marmitas entre as receitas do mesmo tipo
@@ -150,6 +151,8 @@ const telas = {
       <button class="largo contorno" data-acao="sugerir">🎲 Sugerir outro</button>
       <label class="campo">Marmitas na semana
         <input type="number" inputmode="numeric" min="4" max="60" value="${estado.marmitas}" id="inp-marmitas"></label>
+      <h2>Sincronização</h2>
+      <div class="cartao" id="sync"></div>
       <div class="rodape">
         <button class="secundario" data-acao="exportar">Exportar backup</button>
         <label class="secundario botao">Importar<input id="inp-importar" type="file" accept="application/json" hidden></label>
@@ -204,6 +207,7 @@ function render() {
   $('#titulo').textContent = titulo;
   $('#conteudo').innerHTML = telas[aba]();
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === aba));
+  Sync.desenhar();
 }
 
 // ---------- Janelas ----------
@@ -268,6 +272,11 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if (d.sync) { // não redesenha a tela, para não apagar o que foi digitado
+    if (d.sync === 'entrar') Sync.entrar($('#l-email').value.trim(), $('#l-senha').value);
+    else Sync[d.sync]();
+    return;
+  }
   if (d.aba) { aba = d.aba; scrollTo(0, 0); }
   else if (d.acao) acoes[d.acao]();
   else if (d.ver) return verReceita(d.ver);
@@ -308,5 +317,9 @@ document.addEventListener('change', async e => {
   render();
 });
 
-if (estado.atual.length !== VAGAS.length || estado.atual.some(id => !porId[id])) sugerir();
+if (estado.atual.length !== VAGAS.length || estado.atual.some(id => !porId[id])) sugerir(true);
 render();
+Sync.iniciar(() => {
+  estado = { ...structuredClone(PADRAO), ...Dados.ler() };
+  if (!$('#folha').open) render();
+});
