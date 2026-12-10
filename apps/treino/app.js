@@ -310,7 +310,8 @@ function fraseDoDia() {
 const sortear = lista => lista[Math.floor(Math.random() * lista.length)];
 
 // ---------- Fichas A/B/C ----------
-const LETRAS = ['A', 'B', 'C'];
+const LETRAS = ['A', 'B', 'C', 'D', 'E', 'F'];
+// A e B aparecem sempre; as outras só depois de montadas (pelo botão +)
 const fichaPorId = id => estado.fichas.find(f => f.id === id) || { id, nome: '', itens: [] };
 // Na ficha, cardio entra como exId 'cardio-<tipo>' com minutos no lugar de séries × reps
 const CARDIOS = { esteira: ['🏃', 'Esteira'], bicicleta: ['🚴', 'Bicicleta'], eliptico: ['🚶', 'Elíptico (Transport)'], escada: ['🪜', 'Escada'], outro: ['❤️', 'Outro cardio'] };
@@ -332,7 +333,7 @@ function fichaDaVez() {
   if (!ultima) return montadas[0];
   if (ultima.data === hoje()) return ultima.ficha;
   const i = LETRAS.indexOf(ultima.ficha);
-  return [1, 2, 3].map(n => LETRAS[(i + n) % 3]).find(l => montadas.includes(l));
+  return LETRAS.map((_, n) => LETRAS[(i + n + 1) % LETRAS.length]).find(l => montadas.includes(l));
 }
 
 function blocoFichas() {
@@ -344,11 +345,13 @@ function blocoFichas() {
       <h3><span>${vez}</span> ${escapar(f.nome || 'Treino ' + vez)}</h3>
       <small style="text-transform:none;letter-spacing:0;font-size:13px">${f.itens.length} exercícios${feitos ? ` · ${feitos} feitos hoje` : ''}</small>
       <button class="comecar" data-acao="ver-ficha" data-id="${vez}">${feitos === f.itens.length ? 'Treino concluído ✅' : feitos ? '▶ Continuar treino' : '▶ Começar treino'}</button></div>` : '';
-  return `${card}<div class="fichas">${LETRAS.map(l => {
+  const visiveis = LETRAS.filter(l => l === 'A' || l === 'B' || fichaPorId(l).itens.length);
+  const nova = LETRAS.find(l => !visiveis.includes(l));
+  return `${card}<div class="fichas">${visiveis.map(l => {
     const f = fichaPorId(l);
     return `<button class="${l === vez ? 'vez' : ''}" data-acao="ver-ficha" data-id="${l}">
       <strong>${l}</strong><small>${f.itens.length ? escapar(f.nome || f.itens.length + ' exerc.') : 'Montar'}</small></button>`;
-  }).join('')}</div>`;
+  }).join('')}${nova ? `<button class="nova-ficha" data-acao="editar-ficha" data-id="${nova}" aria-label="Nova ficha">+</button>` : ''}</div>`;
 }
 
 function abrirFicha(id) {

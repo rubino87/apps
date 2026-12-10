@@ -241,6 +241,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .fichas small { display: inline; font-size: 14px; color: inherit; }
 .fichas .vez { background: color-mix(in srgb, var(--cor) 14%, transparent); color: var(--cor); box-shadow: none; }
 .fichas .vez .chip { display: none; }
+.fichas { flex-wrap: wrap; }
+.fichas button { min-width: 88px; }
+.fichas .nova-ficha { flex: 0 0 48px; min-width: 48px; font-size: 22px; color: var(--cor); }
 
 h2.dia { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); margin: 22px 6px 10px; }
 
