@@ -52,7 +52,13 @@ const EXERCICIOS = [
   { id: 'cadeira-extensora', nome: 'Cadeira extensora', outros: 'Extensora', grupo: 'Pernas',
     como: ['Sente com o rolo na frente da canela, perto do pé.', 'Estique as pernas.', 'Desça devagar.'],
     dica: 'Segure 1 segundo no alto.' },
-  { id: 'mesa-flexora', nome: 'Mesa flexora', outros: 'Flexora deitada, cadeira flexora', grupo: 'Pernas',
+  { id: 'cadeira-flexora', nome: 'Cadeira flexora', outros: 'Flexora sentada', grupo: 'Pernas',
+    como: ['Sente com as costas apoiadas e o rolo atrás do tornozelo.', 'Ajuste o apoio sobre as coxas.', 'Dobre os joelhos levando o rolo para baixo e para trás.', 'Volte controlando.'],
+    dica: 'Joelhos alinhados com o eixo da máquina.' },
+  { id: 'step-up', nome: 'Step up alternado', outros: 'Stepup, subida no banco', grupo: 'Pernas',
+    como: ['De frente para um banco ou caixa, halteres ao lado do corpo (ou sem peso).', 'Apoie o pé inteiro no banco e suba empurrando com essa perna.', 'Desça devagar.', 'Alterne a perna a cada repetição.'],
+    dica: 'Evite pegar impulso com a perna de baixo.' },
+  { id: 'mesa-flexora', nome: 'Mesa flexora', outros: 'Flexora deitada', grupo: 'Pernas',
     como: ['Deite de bruços com o rolo atrás do tornozelo.', 'Dobre os joelhos trazendo o rolo ao glúteo.', 'Volte controlando.'],
     dica: 'Quadril colado no banco.' },
   { id: 'stiff', nome: 'Stiff', outros: 'Levantamento terra romeno', grupo: 'Pernas',
@@ -72,9 +78,12 @@ const EXERCICIOS = [
     dica: 'Aperte o glúteo no alto.' },
 
   // Ombros
-  { id: 'desenvolvimento', nome: 'Desenvolvimento', outros: 'Desenvolvimento com halteres, militar', grupo: 'Ombros',
+  { id: 'desenvolvimento', nome: 'Desenvolvimento com halteres', outros: 'Desenvolvimento militar', grupo: 'Ombros',
     como: ['Sentado, halteres na altura das orelhas.', 'Empurre para cima até quase esticar os braços.', 'Desça até a altura das orelhas.'],
     dica: 'Não arqueie a lombar.' },
+  { id: 'desenvolvimento-maquina', nome: 'Desenvolvimento na máquina', outros: 'Shoulder press', grupo: 'Ombros',
+    como: ['Ajuste o banco para as manoplas ficarem na altura dos ombros.', 'Empurre para cima até quase esticar os braços.', 'Desça devagar até a altura dos ombros.'],
+    dica: 'Costas apoiadas no encosto o tempo todo.' },
   { id: 'elevacao-lateral', nome: 'Elevação lateral', outros: 'Lateral com halteres', grupo: 'Ombros',
     como: ['Em pé, halteres ao lado do corpo.', 'Suba os braços para os lados até a altura dos ombros.', 'Desça devagar.'],
     dica: 'Cotovelos levemente dobrados; carga leve.' },
@@ -101,6 +110,9 @@ const EXERCICIOS = [
   { id: 'rosca-scott', nome: 'Rosca Scott', outros: 'Rosca no banco Scott', grupo: 'Bíceps',
     como: ['Braços apoiados no banco inclinado.', 'Suba o peso dobrando os cotovelos.', 'Desça até quase esticar.'],
     dica: 'Não estique totalmente no final.' },
+  { id: 'rosca-21', nome: 'Rosca 21', outros: '21, vinte e um', grupo: 'Bíceps',
+    como: ['Em pé, barra com as palmas para frente.', '7 repetições da parte de baixo até a metade.', '7 repetições da metade até o alto.', '7 repetições completas, sem descanso entre as partes.'],
+    dica: 'Use carga menor que a da rosca direta. Em "reps", registre 21.' },
 
   // Tríceps
   { id: 'triceps-pulley', nome: 'Tríceps pulley', outros: 'Tríceps na polia, corda', grupo: 'Tríceps',

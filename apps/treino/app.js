@@ -58,7 +58,54 @@ function opcoesExercicios(selecionado) {
   }).join('');
 }
 
-const sessoesOrdenadas = () => [...estado.sessoes].sort((a, b) => b.data.localeCompare(a.data));
+// ---------- Busca de exercício ----------
+// "triceps" acha "Tríceps"; as palavras podem vir em qualquer ordem
+const semAcento = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const combina = (texto, busca) => semAcento(busca).split(/\s+/).every(p => semAcento(texto).includes(p));
+
+// Troca a lista do <select> por um botão que abre a busca. O select continua guardando o valor.
+function comBusca(select) {
+  const botao = document.createElement('button');
+  botao.type = 'button';
+  botao.className = 'escolher';
+  const mostrar = () => { botao.textContent = select.selectedOptions[0].textContent; };
+  botao.onclick = () => abrirSeletor(select, mostrar);
+  select.hidden = true;
+  select.after(botao);
+  mostrar();
+}
+function abrirSeletor(select, aoEscolher) {
+  const caixa = $('seletor'), busca = $('sel-busca'), lista = $('sel-lista');
+  const opcoes = [...select.options].map(o => ({
+    id: o.value, nome: o.textContent, grupo: o.parentElement.label,
+    outros: tipoCardio(o.value) ? 'cardio' : exPorId(o.value).outros || '',
+  }));
+  const listar = () => {
+    const q = busca.value.trim();
+    let grupo = '';
+    lista.innerHTML = opcoes.filter(o => !q || combina(`${o.nome} ${o.outros} ${o.grupo}`, q)).map(o => {
+      const titulo = o.grupo === grupo ? '' : `<h2>${escapar(grupo = o.grupo)}</h2>`;
+      return `${titulo}<button type="button" class="cartao item ${o.id === select.value ? 'atual' : ''}" data-id="${escapar(o.id)}">
+        ${miniatura(o.id)}<strong>${escapar(o.nome)}</strong></button>`;
+    }).join('') || '<p class="vazio">Nenhum exercício encontrado.<br>Dá para criar um na aba Exercícios.</p>';
+  };
+  lista.onclick = e => {
+    const item = e.target.closest('[data-id]');
+    if (!item) return;
+    caixa.close();
+    select.value = item.dataset.id;
+    aoEscolher();
+    select.dispatchEvent(new Event('change'));
+  };
+  $('sel-fechar').onclick = () => caixa.close();
+  busca.value = '';
+  busca.oninput = listar;
+  listar();
+  caixa.showModal();
+  caixa.scrollTop = 0;
+}
+
+const sessoesOrdenadas =() => [...estado.sessoes].sort((a, b) => b.data.localeCompare(a.data));
 const cargaMax = s => Math.max(0, ...s.series.map(x => num(x.carga)));
 
 function recorde(exId, ignorarId) {
@@ -356,6 +403,7 @@ function desenharItens() {
     </div></div>`).join('') || '<p class="vazio">Adicione os exercícios desta ficha.</p>';
   document.querySelectorAll('.fi-ex').forEach(sel => {
     sel.onchange = () => sel.parentElement.querySelector('.ficha-linha').classList.toggle('de-cardio', !!tipoCardio(sel.value));
+    comBusca(sel);
   });
 }
 function lerItens() {
@@ -492,8 +540,8 @@ function telaExercicios() {
     <div id="lista-ex"></div>
     <div class="acoes"><button class="contorno" data-acao="criar-exercicio">+ Criar exercício</button></div>`;
   const listar = () => {
-    const q = $('busca').value.trim().toLowerCase();
-    const lista = todosEx().filter(e => !q || (e.nome + ' ' + (e.outros || '')).toLowerCase().includes(q));
+    const q = $('busca').value.trim();
+    const lista = todosEx().filter(e => !q || combina(e.nome + ' ' + (e.outros || ''), q));
     $('lista-ex').innerHTML = GRUPOS.map(g => {
       const doGrupo = lista.filter(e => e.grupo === g).sort((a, b) => a.nome.localeCompare(b.nome));
       if (!doGrupo.length) return '';
@@ -570,6 +618,7 @@ function telaMetas() {
       </div>
     </div>`;
   Sync.desenhar();
+  comBusca($('m-ex'));
   $('m-semana').onchange = e => { estado.metas.treinosSemana = Math.max(1, Math.round(num(e.target.value))); salvar(); avisar('Meta semanal atualizada.'); };
   $('m-metros').onchange = e => { estado.metas.metrosMes = Math.max(0, num(e.target.value)); salvar(); avisar('Meta de natação atualizada.'); };
   $('inp-importar').onchange = async e => {
@@ -641,6 +690,7 @@ function abrirRegistro(id, exIdInicial, daFicha) {
     </div>
     ${s ? '<button class="perigo largo" data-acao="excluir-sessao">Excluir registro</button>' : ''}`);
   desenharSeries(edicao.series);
+  comBusca($('f-ex'));
   Timer.desenhar();
   let preenchido = JSON.stringify(lerSeries());
   const atualizarInfo = () => {
