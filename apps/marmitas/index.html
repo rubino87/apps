@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Marmitas</title>
-  <meta name="theme-color" content="#D9481F">
+  <meta name="theme-color" content="#f6efe4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Marmitas">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icones/icon-180.png">
@@ -16,16 +16,17 @@
 </head>
 <body>
   <header class="topo">
-    <h1>Marmitas</h1>
+    <small id="sub"></small>
+    <h1 id="titulo">Marmitas</h1>
   </header>
 
   <main id="conteudo"></main>
 
   <nav>
-    <button data-aba="cardapio">🍱<span>Cardápio</span></button>
-    <button data-aba="compras">🛒<span>Compras</span></button>
-    <button data-aba="preparo">⏱️<span>Preparo</span></button>
-    <button data-aba="receitas">📖<span>Receitas</span></button>
+    <button data-aba="cardapio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM2 10h20M9 6V4M12 6V3M15 6V4"/></svg><span>Cardápio</span></button>
+    <button data-aba="compras"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.4L20 7H6"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg><span>Compras</span></button>
+    <button data-aba="preparo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M9 2h6"/></svg><span>Preparo</span></button>
+    <button data-aba="receitas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C10 4.500 7 4 3 4.500v14c4-.5 7 0 9 1.5 2-1.500 5-2 9-1.500v-14C17 4 14 4.500 12 6zm0 0v14"/></svg><span>Receitas</span></button>
   </nav>
 
   <dialog id="folha">

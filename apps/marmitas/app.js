@@ -1,4 +1,4 @@
-// Marmitas — v1 (10/12/2026): cardápio, compras, preparo e receitas.
+// Marmitas — v2 (10/12/2026): visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
 const VAGAS = ['p', 'p', 'p', 'c', 'c', 'f', 's', 's'];
 const TIPOS = { p: 'Proteína', c: 'Acompanhamento', f: 'Feijão', s: 'Salada / legume' };
 const EQUIP = { forno: 'Forno', air: 'Airfryer', pe: 'Pressão elétrica', pp: 'Panela de pressão', boca: 'Fogão' };
@@ -98,25 +98,56 @@ function quantidade(q, un) {
   return `${n} ${n > 1 ? plural[un] || un : un}`;
 }
 
+// ---------- Visual ----------
+const EMOJI = {
+  'frango-desfiado': '🍗', 'sobrecoxa-air': '🍗', 'frango-cremoso': '🍛', 'carne-moida': '🥘', 'carne-panela': '🍲',
+  'iscas-acebolada': '🥩', 'lombo-forno': '🍖', 'linguica-forno': '🌭', 'tilapia-forno': '🐟', 'almondega-air': '🧆', 'omelete-forno': '🍳',
+  'arroz-branco': '🍚', 'arroz-integral': '🍚', macarrao: '🍝', 'batata-rustica': '🍟', 'batata-doce': '🍠', 'pure-batata': '🥔', cuscuz: '🌾',
+  feijao: '🫘', 'feijao-preto': '🫘', lentilha: '🥣',
+  vinagrete: '🍅', 'cenoura-ralada': '🥕', repolho: '🥬', 'pepino-tomate': '🥒', folhas: '🥗', 'legumes-forno': '🎃', brocolis: '🥦',
+};
+const icone = id => `<span class="ic" aria-hidden="true">${EMOJI[id] || '🍽️'}</span>`;
+
+function semana() {
+  const seg = new Date();
+  seg.setDate(seg.getDate() + ((8 - seg.getDay()) % 7 || 7));
+  const sex = new Date(seg);
+  sex.setDate(sex.getDate() + 4);
+  const f = d => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '').replace(' de ', ' ');
+  return `Semana de ${f(seg)} a ${f(sex)}`;
+}
+const CABECALHO = {
+  cardapio: () => [semana(), 'O que vamos cozinhar?'],
+  compras: () => ['Antes de ir ao mercado', 'Lista de compras'],
+  preparo: () => ['Sábado na cozinha', 'Mãos à obra'],
+  receitas: () => [`${RECEITAS.length} opções no caderno`, 'Receitas'],
+};
+const barra = (feitos, total, texto) => `<div class="progresso"><span>${texto}</span><b>${feitos} de ${total}</b>
+  <i><i style="width:${total ? Math.round(feitos / total * 100) : 0}%"></i></i></div>`;
+
 // ---------- Telas ----------
 const telas = {
   cardapio() {
     const { total } = agendar(estado.atual);
+    let anterior = '';
     const itens = estado.atual.map((id, i) => {
       const r = porId[id];
       const travado = estado.travados.includes(i);
-      return `<div class="cartao">
-        <small>${TIPOS[r.tipo]} · ${porcoes(i)} porções</small>
-        <button class="nome" data-ver="${id}">${r.nome}</button>
-        <div class="acoes">
-          <button class="chip" data-trocar="${i}">Trocar</button>
-          <button class="chip ${travado ? 'ativo' : ''}" data-travar="${i}">${travado ? '🔒 Fixo' : '🔓 Fixar'}</button>
-        </div></div>`;
+      const titulo = r.tipo !== anterior ? `<h2>${TIPOS[r.tipo]}</h2>` : '';
+      anterior = r.tipo;
+      return `${titulo}<div class="cartao prato ${travado ? 'fixo' : ''}">
+        <button class="abrir" data-ver="${id}">${icone(id)}<span><strong>${r.nome}</strong><small>${porcoes(i)} porções</small></span></button>
+        <button class="redondo ${travado ? 'ativo' : ''}" data-travar="${i}" aria-label="${travado ? 'Liberar' : 'Fixar'}">${travado ? '🔒' : '🔓'}</button>
+        <button class="redondo" data-trocar="${i}" aria-label="Trocar">⇄</button></div>`;
     }).join('');
-    return `<p class="resumo ${total > LIMITE + 10 ? 'alerta' : ''}">${estado.marmitas} marmitas · preparo estimado <b>${duracao(total)}</b></p>
+    return `<div class="quadro">
+        <div><b>${estado.marmitas}</b><small>marmitas</small></div>
+        <div><b>${duracao(total)}</b><small>de preparo</small></div>
+        <div><b>${Math.ceil(estado.marmitas / 4)}</b><small>dias</small></div></div>
+      ${total > LIMITE + 10 ? '<p class="aviso">Este cardápio passa de 3 horas.</p>' : ''}
       ${itens}
-      <button class="largo" data-acao="sugerir">🎲 Sugerir outro cardápio</button>
-      <button class="largo contorno" data-acao="confirmar">✅ Vou fazer esse</button>
+      <button class="largo" data-acao="confirmar">Vou fazer esse cardápio</button>
+      <button class="largo contorno" data-acao="sugerir">🎲 Sugerir outro</button>
       <label class="campo">Marmitas na semana
         <input type="number" inputmode="numeric" min="4" max="60" value="${estado.marmitas}" id="inp-marmitas"></label>
       <div class="rodape">
@@ -140,7 +171,9 @@ const telas = {
           <span>${v.nome}</span><b>${quantidade(v.q, v.un)}</b></label>`).join('');
       return linhas && `<h2>${s}</h2><div class="cartao">${linhas}</div>`;
     }).join('');
-    return `<p class="resumo">Marque o que já tem em casa. Inclui 10% a mais para o bebê; sal e óleo ficam de fora.</p>${secoes}
+    const chaves = Object.keys(soma);
+    return `${barra(chaves.filter(k => estado.comprado[k]).length, chaves.length, 'Já no carrinho')}
+      <p class="resumo">Marque o que já tem em casa. Inclui 10% a mais para o bebê; sal e óleo ficam de fora.</p>${secoes}
       <button class="largo contorno" data-acao="enviar">Compartilhar o que falta</button>`;
   },
 
@@ -149,9 +182,10 @@ const telas = {
     const hora = m => estado.inicio
       ? new Date(estado.inicio + m * 60000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       : `+${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-    return `<p class="resumo">Siga de cima para baixo. Total estimado: <b>${duracao(total)}</b>${estado.inicio ? `, até ${hora(total)}` : ''}.</p>
+    return `${barra(agenda.filter(a => estado.feito[a.chave]).length, agenda.length, 'Passos feitos')}
+      <p class="resumo">Siga de cima para baixo. Total estimado: <b>${duracao(total)}</b>${estado.inicio ? `, até ${hora(total)}` : ''}.</p>
       <button class="largo" data-acao="comecar">${estado.inicio ? '↺ Zerar preparo' : '▶️ Começar agora'}</button>
-      ${agenda.map(a => `<label class="cartao passo ${estado.feito[a.chave] ? 'feito' : ''}">
+      ${agenda.map(a => `<label class="cartao passo ${a.ativo ? 'maos' : 'sozinho'} ${estado.feito[a.chave] ? 'feito' : ''}">
         <input type="checkbox" data-feito="${a.chave}" ${estado.feito[a.chave] ? 'checked' : ''}>
         <div><small><b>${hora(a.ini)}</b> · ${a.min} min · ${a.ativo ? '✋ mão na massa' : '⏲️ roda sozinho'}${a.eq ? ' · ' + EQUIP[a.eq] : ''}</small>
         <strong>${a.receita}</strong><p>${a.texto}</p></div></label>`).join('')}`;
@@ -160,11 +194,14 @@ const telas = {
   receitas() {
     return Object.entries(TIPOS).map(([t, titulo]) => `<h2>${titulo}</h2><div class="cartao">${
       RECEITAS.filter(r => r.tipo === t).map(r => `<button class="linha" data-ver="${r.id}">
-        <span>${estado.bloqueados.includes(r.id) ? '🚫 ' : ''}${r.nome}</span><b>›</b></button>`).join('')}</div>`).join('');
+        ${icone(r.id)}<span>${estado.bloqueados.includes(r.id) ? '🚫 ' : ''}${r.nome}</span><b>›</b></button>`).join('')}</div>`).join('');
   },
 };
 
 function render() {
+  const [sub, titulo] = CABECALHO[aba]();
+  $('#sub').textContent = sub;
+  $('#titulo').textContent = titulo;
   $('#conteudo').innerHTML = telas[aba]();
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === aba));
 }
@@ -182,7 +219,7 @@ function verReceita(id) {
   const i = estado.atual.indexOf(id);
   const n = i >= 0 ? porcoes(i) : 10;
   const bloq = estado.bloqueados.includes(id);
-  abrir(`<h2>${r.nome}</h2>
+  abrir(`<div class="capa">${icone(id)}<h2>${r.nome}</h2></div>
     <small>Para ${n} porções (+ 10% do bebê)</small>
     <ul>${r.ing.map(([nome, q, un]) => `<li>${nome}: <b>${quantidade(q * comBebe(n), un)}</b></li>`).join('')}</ul>
     <ol>${r.passos.map(([texto, min]) => `<li>${texto} <small>(${min} min)</small></li>`).join('')}</ol>
@@ -197,7 +234,7 @@ function escolher(i) {
     RECEITAS.filter(r => r.tipo === VAGAS[i] && !estado.atual.includes(r.id)).map(r => {
       const teste = [...estado.atual];
       teste[i] = r.id;
-      return `<button class="linha" data-escolher="${i}:${r.id}"><span>${r.nome}</span><small>total ${duracao(agendar(teste).total)}</small></button>`;
+      return `<button class="linha" data-escolher="${i}:${r.id}">${icone(r.id)}<span>${r.nome}</span><small>total ${duracao(agendar(teste).total)}</small></button>`;
     }).join('')}`);
 }
 
