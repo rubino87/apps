@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Marmitas</title>
+  <meta name="theme-color" content="#D9481F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Marmitas">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icones/icon-180.png">
+  <link rel="icon" href="icones/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topo">
+    <h1>Marmitas</h1>
+  </header>
+
+  <main id="conteudo"></main>
+
+  <nav>
+    <button data-aba="cardapio">🍱<span>Cardápio</span></button>
+    <button data-aba="compras">🛒<span>Compras</span></button>
+    <button data-aba="preparo">⏱️<span>Preparo</span></button>
+    <button data-aba="receitas">📖<span>Receitas</span></button>
+  </nav>
+
+  <dialog id="folha">
+    <button id="fechar" class="secundario">Fechar</button>
+    <div id="folha-corpo"></div>
+  </dialog>
+
+  <script src="storage.js"></script>
+  <script src="receitas.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>
