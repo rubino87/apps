@@ -78,7 +78,7 @@ input[type=checkbox]:checked::after { content: "✓"; color: #fff; font-size: 16
 .passo p { margin: 2px 0 0; }
 .feito { opacity: .45; }
 
-input[type=number] { display: block; width: 100%; min-height: 46px; margin-top: 4px; padding: 10px 12px; font: 16px inherit;
+input[type=number], input[type=text] { display: block; width: 100%; min-height: 46px; margin-top: 4px; padding: 10px 12px; font: 16px inherit;
   border: 1px solid var(--borda); border-radius: 12px; background: var(--cartao); color: var(--texto); }
 .campo { display: block; margin: 20px 4px 0; color: var(--suave); }
 .rodape { display: flex; justify-content: center; gap: 8px; padding: 12px; }
@@ -104,6 +104,14 @@ li::marker { color: var(--cor); font-weight: 700; }
 .contador b { min-width: 28px; text-align: center; font-size: 18px; }
 .contador .redondo { background: var(--creme); }
 .contador .redondo:disabled { opacity: .35; }
+.linha .item { flex: 1; min-width: 0; }
+.linha .item span { display: block; }
+.linha .item small { display: block; }
+.preco { width: 44px; height: 44px; flex: none; padding: 0; border-radius: 50%; background: var(--creme); color: var(--cor); font-size: 14px; }
+.alta { color: #b3261e; font-style: normal; font-weight: 600; }
+.baixa { color: var(--verde); font-style: normal; font-weight: 600; }
+.estimativa { display: flex; flex-direction: column; gap: 2px; }
+.estimativa b { font: 700 26px var(--serif); color: var(--cor); }
 #sync small { display: block; margin-top: 6px; }
 #sync label { display: block; margin-bottom: 8px; color: var(--suave); font-size: 14px; }
 #sync input { display: block; width: 100%; min-height: 46px; margin-top: 4px; padding: 10px 12px; font-size: 16px;

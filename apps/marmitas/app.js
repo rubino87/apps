@@ -1,4 +1,4 @@
-// Marmitas — v5 (11/12/2026): quantidade de pratos por tipo. v4: anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
+// Marmitas — v6 (11/12/2026): preços e estimativa de gasto. v5: quantidade de pratos por tipo. v4: anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
 let VAGAS = []; // um tipo por prato do cardápio, ex.: ['p','p','c','f']
 const TIPOS = { p: 'Proteína', c: 'Acompanhamento', f: 'Feijão', s: 'Salada / legume' };
 const VAGAS_PADRAO = { p: 3, c: 2, f: 1, s: 2 };
@@ -13,7 +13,7 @@ const CAPACIDADE = { forno: 1, air: 1, pe: 1, pp: 1, boca: 4 };
 const LIMITE = 180; // minutos
 
 const porId = Object.fromEntries(RECEITAS.map(r => [r.id, r]));
-const PADRAO = { atual: [], travados: [], historico: [], bloqueados: [], comprado: {}, feito: {}, inicio: null, marmitas: 20, melhorias: [], vagas: { ...VAGAS_PADRAO } };
+const PADRAO = { atual: [], travados: [], historico: [], bloqueados: [], comprado: {}, feito: {}, inicio: null, marmitas: 20, melhorias: [], vagas: { ...VAGAS_PADRAO }, precos: {} };
 let estado = { ...structuredClone(PADRAO), ...Dados.ler() };
 let aba = 'cardapio';
 const coerente = () => estado.atual.length === VAGAS.length && estado.atual.every((id, i) => porId[id]?.tipo === VAGAS[i]);
@@ -155,6 +155,48 @@ const CABECALHO = {
 const barra = (feitos, total, texto) => `<div class="progresso"><span>${texto}</span><b>${feitos} de ${total}</b>
   <i><i style="width:${total ? Math.round(feitos / total * 100) : 0}%"></i></i></div>`;
 
+// ---------- Preços (histórico por item; preço por kg, litro ou unidade) ----------
+const MOEDA = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const baseUn = un => un === 'g' ? { f: 1000, r: 'kg' } : un === 'ml' ? { f: 1000, r: 'L' } : { f: 1, r: un };
+
+const SEM_PRECO = ['dente', 'folha']; // temperos de centavos: não vale controlar
+function infoPreco(k, v) {
+  const hist = estado.precos[k] || [];
+  if (!hist.length) return '';
+  const ult = hist.at(-1);
+  let tend = '';
+  if (hist.length > 1) {
+    const ant = hist.slice(0, -1);
+    const pct = (ult.p / (ant.reduce((s, e) => s + e.p, 0) / ant.length) - 1) * 100;
+    if (Math.abs(pct) >= 2) tend = ` · <em class="${pct > 0 ? 'alta' : 'baixa'}">${pct > 0 ? '▲ +' : '▼ '}${Math.round(pct)}%</em>`;
+  }
+  return `<small>${MOEDA(ult.p)}/${baseUn(v.un).r} · ${diaMes(ult.d)}${tend} · ≈ ${MOEDA(v.q / baseUn(v.un).f * ult.p)}</small>`;
+}
+
+function estimativa(soma) {
+  let total = 0, faltam = 0;
+  soma = Object.fromEntries(Object.entries(soma).filter(([, v]) => !SEM_PRECO.includes(v.un)));
+  for (const [k, v] of Object.entries(soma)) {
+    const ult = (estado.precos[k] || []).at(-1);
+    if (ult) total += v.q / baseUn(v.un).f * ult.p; else faltam++;
+  }
+  const n = Object.keys(soma).length;
+  if (faltam === n) return '<p class="resumo">Ao marcar um item como comprado, informe o preço (R$ por kg, litro ou unidade). Assim o app compara com a última vez e estima o gasto.</p>';
+  return `<div class="cartao estimativa"><small>Estimativa da compra</small><b>${MOEDA(total)}</b>
+    ${faltam ? `<small>Faltam preços de ${faltam} de ${n} itens: o valor real tende a ser maior.</small>` : '<small>Baseada no último preço de cada item.</small>'}</div>`;
+}
+
+function abrirPreco(k) {
+  const [nome, un] = k.split('|');
+  const b = baseUn(un);
+  const ult = (estado.precos[k] || []).at(-1);
+  abrir(`<h2>${escapar(nome)}</h2>
+    <label class="campo">Quanto pagou? (R$ por ${b.r})<input id="i-preco" type="text" inputmode="decimal" placeholder="Ex.: 32,90"></label>
+    ${ult ? `<p class="resumo">Última vez: ${MOEDA(ult.p)}/${b.r} em ${diaMes(ult.d)}.</p>` : ''}
+    <button class="largo" data-acao="salvarPreco" data-k="${escapar(k)}">Salvar preço</button>
+    <button class="largo contorno" data-acao="pular">Pular</button>`);
+}
+
 // ---------- Telas ----------
 const telas = {
   cardapio() {
@@ -206,12 +248,14 @@ const telas = {
       const linhas = Object.entries(soma).filter(([, v]) => v.secao === s)
         .sort((a, b) => a[1].nome.localeCompare(b[1].nome, 'pt-BR'))
         .map(([k, v]) => `<label class="linha ${estado.comprado[k] ? 'feito' : ''}">
-          <input type="checkbox" data-comprado="${k}" ${estado.comprado[k] ? 'checked' : ''}>
-          <span>${v.nome}</span><b>${quantidade(v.q, v.un)}</b></label>`).join('');
+          <input type="checkbox" data-comprado="${escapar(k)}" ${estado.comprado[k] ? 'checked' : ''}>
+          <div class="item"><span>${v.nome}</span>${infoPreco(k, v)}</div><b>${quantidade(v.q, v.un)}</b>
+          ${SEM_PRECO.includes(v.un) ? '' : `<button class="preco" data-preco="${escapar(k)}" aria-label="Registrar preço">R$</button>`}</label>`).join('');
       return linhas && `<h2>${s}</h2><div class="cartao">${linhas}</div>`;
     }).join('');
     const chaves = Object.keys(soma);
     return `${barra(chaves.filter(k => estado.comprado[k]).length, chaves.length, 'Já no carrinho')}
+      ${estimativa(soma)}
       <p class="resumo">Marque o que já tem em casa. Inclui 10% a mais para o bebê; sal e óleo ficam de fora.</p>${secoes}
       <button class="largo contorno" data-acao="enviar">Compartilhar o que falta</button>`;
   },
@@ -313,6 +357,17 @@ const acoes = {
     salvar();
   },
   melhorias: abrirMelhorias,
+  pular: () => $('#folha').close(),
+  salvarPreco(b) {
+    const txt = $('#i-preco').value.trim();
+    const p = parseFloat(txt.includes(',') ? txt.replace(/\./g, '').replace(',', '.') : txt);
+    if (!(p > 0)) { alert('Digite o preço, por exemplo 32,90.'); return; }
+    const k = b.dataset.k, hoje = new Date().toLocaleDateString('sv');
+    const lista = [...(estado.precos[k] || []).filter(e => e.d !== hoje), { d: hoje, p: Math.round(p * 100) / 100 }];
+    estado.precos = { ...estado.precos, [k]: lista.slice(-8) };
+    salvar();
+    $('#folha').close();
+  },
   anotar() {
     const texto = $('#i-texto').value.trim();
     if (!texto) return;
@@ -355,6 +410,7 @@ document.addEventListener('click', e => {
   if (d.aba) { aba = d.aba; scrollTo(0, 0); }
   else if (d.acao) acoes[d.acao](b);
   else if (d.vaga) mudarVagas(d.vaga.split(':')[0], +d.vaga.split(':')[1]);
+  else if (d.preco) return abrirPreco(d.preco);
   else if (d.ver) return verReceita(d.ver);
   else if (d.trocar) return escolher(+d.trocar);
   else if (d.travar) {
@@ -380,7 +436,12 @@ document.addEventListener('click', e => {
 
 document.addEventListener('change', async e => {
   const el = e.target;
-  if (el.dataset.comprado) estado.comprado[el.dataset.comprado] = el.checked;
+  if (el.dataset.comprado) {
+    const k = el.dataset.comprado;
+    estado.comprado[k] = el.checked;
+    // ao marcar, pergunta o preço (uma vez por dia)
+    if (el.checked && !SEM_PRECO.includes(k.split('|')[1]) && !(estado.precos[k] || []).some(e => e.d === new Date().toLocaleDateString('sv'))) { salvar(); render(); abrirPreco(k); return; }
+  }
   else if (el.dataset.feito) estado.feito[el.dataset.feito] = el.checked;
   else if (el.id === 'inp-marmitas') estado.marmitas = Math.min(60, Math.max(4, Math.round(+el.value) || 20));
   else if (el.id === 'inp-importar' && el.files[0]) {
