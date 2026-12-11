@@ -1,14 +1,26 @@
-// Marmitas — v4 (11/12/2026): anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
-const VAGAS = ['p', 'p', 'p', 'c', 'c', 'f', 's', 's'];
+// Marmitas — v5 (11/12/2026): quantidade de pratos por tipo. v4: anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
+let VAGAS = []; // um tipo por prato do cardápio, ex.: ['p','p','c','f']
 const TIPOS = { p: 'Proteína', c: 'Acompanhamento', f: 'Feijão', s: 'Salada / legume' };
+const VAGAS_PADRAO = { p: 3, c: 2, f: 1, s: 2 };
+const MAX_VAGAS = 4;
+function montarVagas(v) {
+  const q = { ...VAGAS_PADRAO, ...v };
+  const lista = Object.keys(TIPOS).flatMap(t => Array(Math.min(MAX_VAGAS, Math.max(0, Math.round(+q[t]) || 0))).fill(t));
+  return lista.length ? lista : montarVagas(VAGAS_PADRAO);
+}
 const EQUIP = { forno: 'Forno', air: 'Airfryer', pe: 'Pressão elétrica', pp: 'Panela de pressão', boca: 'Fogão' };
 const CAPACIDADE = { forno: 1, air: 1, pe: 1, pp: 1, boca: 4 };
 const LIMITE = 180; // minutos
 
 const porId = Object.fromEntries(RECEITAS.map(r => [r.id, r]));
-const PADRAO = { atual: [], travados: [], historico: [], bloqueados: [], comprado: {}, feito: {}, inicio: null, marmitas: 20, melhorias: [] };
+const PADRAO = { atual: [], travados: [], historico: [], bloqueados: [], comprado: {}, feito: {}, inicio: null, marmitas: 20, melhorias: [], vagas: { ...VAGAS_PADRAO } };
 let estado = { ...structuredClone(PADRAO), ...Dados.ler() };
 let aba = 'cardapio';
+const coerente = () => estado.atual.length === VAGAS.length && estado.atual.every((id, i) => porId[id]?.tipo === VAGAS[i]);
+function ajustar() { // vale depois de carregar, sincronizar ou importar dados
+  VAGAS = montarVagas(estado.vagas);
+  if (!coerente()) sugerir(true);
+}
 
 const $ = s => document.querySelector(s);
 const salvar = () => { Dados.salvar(estado); Sync.agendar(); };
@@ -64,8 +76,8 @@ function sugerir(automatico) {
     const carbo = rs.filter(r => r.tipo === 'c').map(r => r.familia);
     const total = agendar(ids).total;
     const pontos = Math.max(0, total - LIMITE) * 3
-      + (3 - new Set(prot).size) * 40
-      + (2 - new Set(carbo).size) * 30
+      + (prot.length - new Set(prot).size) * 40
+      + (carbo.length - new Set(carbo).size) * 30
       + rs.filter(r => r.familia === 'cozida').length * 15
       + ids.filter(id => recentes.includes(id) && porId[id].tipo !== 'f').length * 20
       + Math.random() * 10;
@@ -77,6 +89,23 @@ function sugerir(automatico) {
   estado.inicio = null;
   if (automatico === true) Dados.gravar(estado);
   else salvar();
+}
+
+// Muda quantos pratos de um tipo entram no cardápio; mantém as receitas que já estavam
+function mudarVagas(tipo, delta) {
+  const q = { ...VAGAS_PADRAO, ...estado.vagas };
+  const novo = Math.min(MAX_VAGAS, Math.max(0, q[tipo] + delta));
+  if (novo === q[tipo] || (Object.values(q).reduce((s, n) => s + n, 0) + novo - q[tipo]) < 1) return;
+  const fixos = estado.travados.map(i => estado.atual[i]);
+  const porTipo = {};
+  estado.atual.forEach((id, i) => (porTipo[VAGAS[i]] ||= []).push(id));
+  estado.vagas = { ...q, [tipo]: novo };
+  VAGAS = montarVagas(estado.vagas);
+  estado.atual = VAGAS.map(t => (porTipo[t] || []).shift() || null);
+  estado.travados = estado.atual.flatMap((id, i) => id ? [i] : []);
+  sugerir(); // completa só as vagas novas
+  estado.travados = estado.atual.flatMap((id, i) => fixos.includes(id) ? [i] : []);
+  salvar();
 }
 
 // Quantas porções cada vaga rende: divide as marmitas entre as receitas do mesmo tipo
@@ -151,6 +180,13 @@ const telas = {
       <button class="largo contorno" data-acao="sugerir">🎲 Sugerir outro</button>
       <label class="campo">Marmitas na semana
         <input type="number" inputmode="numeric" min="4" max="60" value="${estado.marmitas}" id="inp-marmitas"></label>
+      <h2>Pratos no cardápio</h2>
+      <div class="cartao">${Object.entries(TIPOS).map(([t, nome]) => {
+        const n = VAGAS.filter(v => v === t).length;
+        return `<div class="linha contador"><span>${nome}</span>
+          <button class="redondo" data-vaga="${t}:-1" aria-label="Menos ${nome}" ${n < 1 ? 'disabled' : ''}>−</button><b>${n}</b>
+          <button class="redondo" data-vaga="${t}:1" aria-label="Mais ${nome}" ${n >= MAX_VAGAS ? 'disabled' : ''}>+</button></div>`;
+      }).join('')}</div>
       <h2>Sincronização</h2>
       <div class="cartao" id="sync"></div>
       <div class="rodape">
@@ -318,6 +354,7 @@ document.addEventListener('click', e => {
   }
   if (d.aba) { aba = d.aba; scrollTo(0, 0); }
   else if (d.acao) acoes[d.acao](b);
+  else if (d.vaga) mudarVagas(d.vaga.split(':')[0], +d.vaga.split(':')[1]);
   else if (d.ver) return verReceita(d.ver);
   else if (d.trocar) return escolher(+d.trocar);
   else if (d.travar) {
@@ -349,6 +386,7 @@ document.addEventListener('change', async e => {
   else if (el.id === 'inp-importar' && el.files[0]) {
     try {
       estado = { ...structuredClone(PADRAO), ...await Dados.importar(el.files[0]) };
+      ajustar();
       alert('Backup importado.');
     } catch { alert('Arquivo inválido.'); }
   } else return;
@@ -356,9 +394,10 @@ document.addEventListener('change', async e => {
   render();
 });
 
-if (estado.atual.length !== VAGAS.length || estado.atual.some(id => !porId[id])) sugerir(true);
+ajustar();
 render();
 Sync.iniciar(() => {
   estado = { ...structuredClone(PADRAO), ...Dados.ler() };
+  ajustar();
   if (!$('#folha').open) render();
 });

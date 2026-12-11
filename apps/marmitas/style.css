@@ -101,6 +101,9 @@ li { margin-bottom: 8px; }
 li::marker { color: var(--cor); font-weight: 700; }
 .dica { background: var(--creme); border-radius: 14px; padding: 10px 14px; }
 
+.contador b { min-width: 28px; text-align: center; font-size: 18px; }
+.contador .redondo { background: var(--creme); }
+.contador .redondo:disabled { opacity: .35; }
 #sync small { display: block; margin-top: 6px; }
 #sync label { display: block; margin-bottom: 8px; color: var(--suave); font-size: 14px; }
 #sync input { display: block; width: 100%; min-height: 46px; margin-top: 4px; padding: 10px 12px; font-size: 16px;
