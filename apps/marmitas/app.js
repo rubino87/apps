@@ -1,4 +1,4 @@
-// Marmitas — v3 (10/12/2026): sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
+// Marmitas — v4 (11/12/2026): anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
 const VAGAS = ['p', 'p', 'p', 'c', 'c', 'f', 's', 's'];
 const TIPOS = { p: 'Proteína', c: 'Acompanhamento', f: 'Feijão', s: 'Salada / legume' };
 const EQUIP = { forno: 'Forno', air: 'Airfryer', pe: 'Pressão elétrica', pp: 'Panela de pressão', boca: 'Fogão' };
@@ -6,7 +6,7 @@ const CAPACIDADE = { forno: 1, air: 1, pe: 1, pp: 1, boca: 4 };
 const LIMITE = 180; // minutos
 
 const porId = Object.fromEntries(RECEITAS.map(r => [r.id, r]));
-const PADRAO = { atual: [], travados: [], historico: [], bloqueados: [], comprado: {}, feito: {}, inicio: null, marmitas: 20 };
+const PADRAO = { atual: [], travados: [], historico: [], bloqueados: [], comprado: {}, feito: {}, inicio: null, marmitas: 20, melhorias: [] };
 let estado = { ...structuredClone(PADRAO), ...Dados.ler() };
 let aba = 'cardapio';
 
@@ -242,6 +242,24 @@ function escolher(i) {
     }).join('')}`);
 }
 
+// ---------- Melhorias (anotações sobre o app) ----------
+const escapar = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const diaMes = data => data.slice(8) + '/' + data.slice(5, 7);
+const notas = () => estado.melhorias.filter(m => !m.removida);
+const textoMelhorias = () => 'Melhorias do app Marmitas:\n' +
+  notas().map(m => `- (${diaMes(m.data)}, ${m.tela}) ${m.texto}`).join('\n');
+
+function abrirMelhorias() {
+  const lista = notas().reverse();
+  abrir(`<h2>💡 Melhorias do app</h2>
+    <label>O que melhorar ou o que faltou?<textarea id="i-texto" rows="3" placeholder="Ex.: o arroz sobrou"></textarea></label>
+    <button class="largo" data-acao="anotar">Anotar</button>
+    ${lista.map(m => `<div class="cartao nota"><div><small>${diaMes(m.data)} · ${m.tela}</small><p>${escapar(m.texto)}</p></div>
+      <button class="redondo" data-acao="removerNota" data-id="${m.id}" aria-label="Remover">✕</button></div>`).join('')
+      || '<p class="resumo">Nenhuma anotação ainda.</p>'}
+    ${lista.length ? '<button class="largo contorno" data-acao="copiarNotas">📋 Copiar tudo</button>' : ''}`);
+}
+
 // ---------- Eventos ----------
 const acoes = {
   sugerir,
@@ -257,6 +275,27 @@ const acoes = {
     estado.inicio = estado.inicio ? null : Date.now();
     estado.feito = {};
     salvar();
+  },
+  melhorias: abrirMelhorias,
+  anotar() {
+    const texto = $('#i-texto').value.trim();
+    if (!texto) return;
+    const agora = new Date();
+    estado.melhorias = [...estado.melhorias, { id: `${agora.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+      data: agora.toLocaleDateString('sv'), tela: $('nav .ativo span').textContent, texto }];
+    salvar();
+    abrirMelhorias();
+  },
+  removerNota(b) {
+    if (!confirm('Remover esta anotação?')) return;
+    estado.melhorias = estado.melhorias.map(m => m.id === b.dataset.id ? { id: m.id, removida: true } : m);
+    salvar();
+    abrirMelhorias();
+  },
+  copiarNotas() {
+    const texto = textoMelhorias();
+    navigator.clipboard.writeText(texto).then(() => alert('Copiado! Agora é só colar no Claude.'))
+      .catch(() => prompt('Copie o texto:', texto));
   },
   exportar: () => Dados.exportar(),
   enviar() {
@@ -278,7 +317,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (d.aba) { aba = d.aba; scrollTo(0, 0); }
-  else if (d.acao) acoes[d.acao]();
+  else if (d.acao) acoes[d.acao](b);
   else if (d.ver) return verReceita(d.ver);
   else if (d.trocar) return escolher(+d.trocar);
   else if (d.travar) {

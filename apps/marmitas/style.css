@@ -10,7 +10,16 @@ html, body { margin: 0; background: var(--fundo); }
 body { font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--texto);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 
-.topo { padding: 20px 20px 6px; }
+.topo { position: relative; padding: 20px 20px 6px; }
+.topo small { display: block; padding-right: 52px; }
+.topo h1 { padding-right: 52px; }
+.btn-ideia { position: absolute; top: 14px; right: 16px; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  background: var(--cartao); border: 1px solid var(--borda); color: var(--cor); }
+textarea { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; font-size: 16px;
+  border: 1px solid var(--borda); border-radius: 12px; background: #fff; color: var(--texto); }
+.cartao.nota { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; }
+.nota div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nota p { margin: 2px 0 0; white-space: pre-wrap; }
 h1, h2, strong, .quadro b { font-family: var(--serif); }
 h1 { font-size: 32px; line-height: 1.1; margin: 4px 0 8px; }
 h2 { font-size: 18px; margin: 20px 4px 8px; }
