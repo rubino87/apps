@@ -1,4 +1,4 @@
-// Marmitas — v7 (14/12/2026): etapa de picar, quantidades e timer em cada passo, lembretes de sal. v6: preços e estimativa de gasto. v5: quantidade de pratos por tipo. v4: anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
+// Marmitas — v8 (14/12/2026): preço por quantidade e unidade da compra (kg, g, L, unidade, dúzia). v7: etapa de picar, quantidades e timer em cada passo, lembretes de sal. v6: preços e estimativa de gasto. v5: quantidade de pratos por tipo. v4: anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
 let VAGAS = []; // um tipo por prato do cardápio, ex.: ['p','p','c','f']
 const TIPOS = { p: 'Proteína', c: 'Acompanhamento', f: 'Feijão', s: 'Salada / legume' };
 const VAGAS_PADRAO = { p: 3, c: 2, f: 1, s: 2 };
@@ -204,6 +204,22 @@ const MOEDA = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL
 const baseUn = un => un === 'g' ? { f: 1000, r: 'kg' } : un === 'ml' ? { f: 1000, r: 'L' } : { f: 1, r: un };
 
 const SEM_PRECO = ['dente', 'folha']; // temperos de centavos: não vale controlar
+// Peso médio de uma unidade, em gramas, para comparar quem compra por kg o que a receita conta por unidade
+const PESO_UN = { Cebola: 150, Tomate: 120, 'Limão': 80, 'Pimentão': 150, Cenoura: 100, Beterraba: 150, Abobrinha: 250, 'Maçã': 150, Pepino: 200 };
+// Unidades aceitas na compra: quanto cada uma vale na unidade em que o preço é guardado
+const UNIDADES = { kg: [1, 'kg'], g: [.001, 'kg'], L: [1, 'L'], ml: [.001, 'L'], un: [1, 'un'], 'dúzia': [12, 'un'], 'maço': [1, 'maço'], 'pé': [1, 'pé'] };
+function unidadesDe(nome, un) {
+  if (un === 'g') return ['kg', 'g'];
+  if (un === 'ml') return ['L', 'ml'];
+  if (un === 'un') return PESO_UN[nome] ? ['un', 'kg', 'dúzia'] : ['un', 'dúzia'];
+  return [un];
+}
+// Preço na unidade da lista (kg, L, un...). e.u = unidade em que o preço foi guardado
+function precoBase(e, k) {
+  const [nome, un] = k.split('|');
+  return e.u === 'kg' && un === 'un' ? e.p * PESO_UN[nome] / 1000 : e.p;
+}
+
 function infoPreco(k, v) {
   const hist = estado.precos[k] || [];
   if (!hist.length) return '';
@@ -211,10 +227,10 @@ function infoPreco(k, v) {
   let tend = '';
   if (hist.length > 1) {
     const ant = hist.slice(0, -1);
-    const pct = (ult.p / (ant.reduce((s, e) => s + e.p, 0) / ant.length) - 1) * 100;
+    const pct = (precoBase(ult, k) / (ant.reduce((s, e) => s + precoBase(e, k), 0) / ant.length) - 1) * 100;
     if (Math.abs(pct) >= 2) tend = ` · <em class="${pct > 0 ? 'alta' : 'baixa'}">${pct > 0 ? '▲ +' : '▼ '}${Math.round(pct)}%</em>`;
   }
-  return `<small>${MOEDA(ult.p)}/${baseUn(v.un).r} · ${diaMes(ult.d)}${tend} · ≈ ${MOEDA(v.q / baseUn(v.un).f * ult.p)}</small>`;
+  return `<small>${MOEDA(ult.p)}/${ult.u || baseUn(v.un).r} · ${diaMes(ult.d)}${tend} · ≈ ${MOEDA(v.q / baseUn(v.un).f * precoBase(ult, k))}</small>`;
 }
 
 function estimativa(soma) {
@@ -222,24 +238,45 @@ function estimativa(soma) {
   soma = Object.fromEntries(Object.entries(soma).filter(([, v]) => !SEM_PRECO.includes(v.un)));
   for (const [k, v] of Object.entries(soma)) {
     const ult = (estado.precos[k] || []).at(-1);
-    if (ult) total += v.q / baseUn(v.un).f * ult.p; else faltam++;
+    if (ult) total += v.q / baseUn(v.un).f * precoBase(ult, k); else faltam++;
   }
   const n = Object.keys(soma).length;
-  if (faltam === n) return '<p class="resumo">Ao marcar um item como comprado, informe o preço (R$ por kg, litro ou unidade). Assim o app compara com a última vez e estima o gasto.</p>';
+  if (faltam === n) return '<p class="resumo">Ao marcar um item como comprado, informe quanto pagou e por qual quantidade. Assim o app compara com a última vez e estima o gasto.</p>';
   return `<div class="cartao estimativa"><small>Estimativa da compra</small><b>${MOEDA(total)}</b>
     ${faltam ? `<small>Faltam preços de ${faltam} de ${n} itens: o valor real tende a ser maior.</small>` : '<small>Baseada no último preço de cada item.</small>'}</div>`;
 }
 
 function abrirPreco(k) {
   const [nome, un] = k.split('|');
-  const b = baseUn(un);
   const ult = (estado.precos[k] || []).at(-1);
+  const opcoes = unidadesDe(nome, un);
+  const atual = ult?.un || opcoes[0];
   abrir(`<h2>${escapar(nome)}</h2>
-    <label class="campo">Quanto pagou? (R$ por ${b.r})<input id="i-preco" type="text" inputmode="decimal" placeholder="Ex.: 32,90"></label>
-    ${ult ? `<p class="resumo">Última vez: ${MOEDA(ult.p)}/${b.r} em ${diaMes(ult.d)}.</p>` : ''}
+    <label class="campo">Quanto pagou? (R$)<input id="i-preco" type="text" inputmode="decimal" placeholder="Ex.: 12,90"></label>
+    <div class="por">
+      <label class="campo">Por quanto?<input id="i-qtd" type="text" inputmode="decimal" value="${String(ult?.q || (atual === 'g' || atual === 'ml' ? 500 : 1)).replace('.', ',')}"></label>
+      <label class="campo">Unidade<select id="i-un">${opcoes.map(o => `<option ${o === atual ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+    </div>
+    <p class="resumo" id="unitario"></p>
+    ${ult ? `<p class="resumo">Última vez: ${MOEDA(ult.p)}/${ult.u || baseUn(un).r} em ${diaMes(ult.d)}.</p>` : ''}
+    ${un === 'un' && PESO_UN[nome] ? `<p class="resumo">Se comprar por kg, a estimativa considera ${PESO_UN[nome]} g por unidade.</p>` : ''}
     <button class="largo" data-acao="salvarPreco" data-k="${escapar(k)}">Salvar preço</button>
     <button class="largo contorno" data-acao="pular">Pular</button>`);
 }
+
+const numero = txt => parseFloat(txt.includes(',') ? txt.replace(/\./g, '').replace(',', '.') : txt);
+// Lê os campos da janela de preço e devolve o preço unitário (ou null se faltar algo)
+function lerPreco() {
+  const total = numero($('#i-preco').value.trim()), q = numero($('#i-qtd').value.trim()), un = $('#i-un').value;
+  if (!(total > 0 && q > 0)) return null;
+  const [f, u] = UNIDADES[un];
+  return { p: Math.round(total / (q * f) * 10000) / 10000, u, q, un };
+}
+document.addEventListener('input', e => {
+  if (!['i-preco', 'i-qtd', 'i-un'].includes(e.target.id)) return;
+  const r = lerPreco();
+  $('#unitario').innerHTML = r ? `Sai a <b>${MOEDA(r.p)}/${r.u}</b>` : '';
+});
 
 // ---------- Timers dos passos ----------
 const relogio = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -461,11 +498,10 @@ const acoes = {
   melhorias: abrirMelhorias,
   pular: () => $('#folha').close(),
   salvarPreco(b) {
-    const txt = $('#i-preco').value.trim();
-    const p = parseFloat(txt.includes(',') ? txt.replace(/\./g, '').replace(',', '.') : txt);
-    if (!(p > 0)) { alert('Digite o preço, por exemplo 32,90.'); return; }
+    const r = lerPreco();
+    if (!r) { alert('Digite quanto pagou e por qual quantidade, por exemplo 12,90 por 2 kg.'); return; }
     const k = b.dataset.k, hoje = new Date().toLocaleDateString('sv');
-    const lista = [...(estado.precos[k] || []).filter(e => e.d !== hoje), { d: hoje, p: Math.round(p * 100) / 100 }];
+    const lista = [...(estado.precos[k] || []).filter(e => e.d !== hoje), { d: hoje, ...r }];
     estado.precos = { ...estado.precos, [k]: lista.slice(-8) };
     salvar();
     $('#folha').close();
@@ -569,6 +605,9 @@ document.addEventListener('change', async e => {
   salvar();
   render();
 });
+
+// o iPhone ignora o user-scalable=no: a pinça é bloqueada aqui
+document.addEventListener('gesturestart', e => e.preventDefault());
 
 ajustar();
 render();
