@@ -2,7 +2,7 @@
 // Cada campo guarda em "mod" quando mudou; ao juntar dois aparelhos, vale o mais recente.
 const Dados = (() => {
   const CHAVE = 'app:marmitas';
-  const CAMPOS = ['atual', 'travados', 'historico', 'bloqueados', 'comprado', 'feito', 'inicio', 'marmitas', 'melhorias', 'vagas', 'precos'];
+  const CAMPOS = ['atual', 'travados', 'historico', 'bloqueados', 'comprado', 'feito', 'timers', 'inicio', 'marmitas', 'melhorias', 'vagas', 'precos'];
 
   // Texto estável: o banco reordena as chaves dos objetos
   function assinatura(v) {

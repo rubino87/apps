@@ -1,4 +1,4 @@
-// Marmitas — v6 (11/12/2026): preços e estimativa de gasto. v5: quantidade de pratos por tipo. v4: anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
+// Marmitas — v7 (14/12/2026): etapa de picar, quantidades e timer em cada passo, lembretes de sal. v6: preços e estimativa de gasto. v5: quantidade de pratos por tipo. v4: anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
 let VAGAS = []; // um tipo por prato do cardápio, ex.: ['p','p','c','f']
 const TIPOS = { p: 'Proteína', c: 'Acompanhamento', f: 'Feijão', s: 'Salada / legume' };
 const VAGAS_PADRAO = { p: 3, c: 2, f: 1, s: 2 };
@@ -13,7 +13,7 @@ const CAPACIDADE = { forno: 1, air: 1, pe: 1, pp: 1, boca: 4 };
 const LIMITE = 180; // minutos
 
 const porId = Object.fromEntries(RECEITAS.map(r => [r.id, r]));
-const PADRAO = { atual: [], travados: [], historico: [], bloqueados: [], comprado: {}, feito: {}, inicio: null, marmitas: 20, melhorias: [], vagas: { ...VAGAS_PADRAO }, precos: {} };
+const PADRAO = { atual: [], travados: [], historico: [], bloqueados: [], comprado: {}, feito: {}, timers: {}, inicio: null, marmitas: 20, melhorias: [], vagas: { ...VAGAS_PADRAO }, precos: {} };
 let estado = { ...structuredClone(PADRAO), ...Dados.ler() };
 let aba = 'cardapio';
 const coerente = () => estado.atual.length === VAGAS.length && estado.atual.every((id, i) => porId[id]?.tipo === VAGAS[i]);
@@ -28,32 +28,75 @@ const sorteia = l => l[Math.floor(Math.random() * l.length)];
 const duracao = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
 
 // ---------- Agenda do sábado (uma pessoa cozinhando, aparelhos em paralelo) ----------
+// Itens picados de uma vez, antes de usar: [verbo, minutos por unidade]
+const CORTES = { Alho: ['Picar o alho', .5], Cebola: ['Cortar a cebola', 2], 'Cheiro-verde': ['Picar o cheiro-verde', 6], Tomate: ['Cortar o tomate', 1.5] };
+
+// Ingredientes das vagas pedidas, somados por nome, já com a parte do bebê
+function somar(receitas, usa) {
+  return usa.map(nome => {
+    let q = 0, un = '';
+    receitas.forEach(([r, n]) => r.ing.forEach(i => { if (i[0] === nome) { q += i[1] * comBebe(n); un = i[2]; } }));
+    return { nome, q, un };
+  });
+}
+
+// Quantidade para o preparo: unidades e maços arredondam de meio em meio
+function medida(q, un) {
+  if (un !== 'un' && un !== 'maço') return quantidade(q, un);
+  const n = Math.max(.5, Math.ceil(q * 2 - 0.1) / 2);
+  const texto = `${Math.floor(n) || ''}${n % 1 ? '½' : ''}`;
+  return `${texto} ${n > 1 ? (un === 'maço' ? 'maços' : un) : un}`;
+}
+
+// Uma tarefa de corte por item, dizendo quanto vai para cada receita
+function cortes(pratos) {
+  return Object.entries(CORTES).flatMap(([nome, [titulo, porUn]]) => {
+    const usam = pratos.filter(([r]) => r.ing.some(i => i[0] === nome));
+    if (!usam.length) return [];
+    const [{ q, un }] = somar(usam, [nome]);
+    const partes = usam.map(([r, n]) => {
+      const [p] = somar([[r, n]], [nome]);
+      return `${r.nome}: ${medida(p.q, p.un)}${r.corte?.[nome] ? ' ' + r.corte[nome] : ''}`;
+    });
+    return [{ chave: `picar:${nome}`, nome, min: Math.max(3, Math.ceil(q * porUn) + 1), texto: titulo, itens: [medida(q, un) + ' no total'], partes }];
+  });
+}
+
 function agendar(ids) {
-  const filas = ids.map(id => ({ r: porId[id], i: 0, livre: 0 }));
-  const resta = f => f.r.passos.slice(f.i).reduce((s, p) => s + p[1], 0);
+  const pratos = ids.map((id, i) => [porId[id], porcoes(i)]);
+  const filas = [
+    ...cortes(pratos).map(c => ({ corte: c, r: { nome: 'Picar e cortar', passos: [[c.texto, c.min, 1, null, []]] }, i: 0, livre: 0 })),
+    ...pratos.map(([r, n]) => ({ r, n, i: 0, livre: 0 })),
+  ];
+  const picado = Object.fromEntries(filas.filter(f => f.corte).map(f => [f.corte.nome, Infinity])); // minuto em que fica pronto
+  const resta = f => f.corte ? 1000 : f.r.passos.slice(f.i).reduce((s, p) => s + p[1], 0);
   const ocupado = {};
   const agenda = [];
   let cozinheiro = 0, t = 0;
   while (filas.some(f => f.i < f.r.passos.length)) {
     const prontos = filas.filter(f => {
       if (f.i >= f.r.passos.length || f.livre > t) return false;
-      const [, , ativo, eq] = f.r.passos[f.i];
+      const [, , ativo, eq, usa] = f.r.passos[f.i];
       if (ativo && cozinheiro > t) return false;
+      if (usa.some(nome => picado[nome] > t)) return false;
       return !eq || (ocupado[eq] || []).filter(fim => fim > t).length < CAPACIDADE[eq];
-    // primeiro o que roda sozinho (é só ligar), depois a receita mais demorada
+    // primeiro o que roda sozinho (é só ligar), depois o corte e a receita mais demorada
     }).sort((a, b) => a.r.passos[a.i][2] - b.r.passos[b.i][2] || resta(b) - resta(a));
     if (!prontos.length) { t++; continue; }
     const f = prontos[0];
-    const [texto, min, ativo, eq] = f.r.passos[f.i];
-    agenda.push({ chave: `${f.r.id}:${f.i}`, ini: t, min, ativo, eq, texto, receita: f.r.nome });
+    const [texto, min, ativo, eq, usa] = f.r.passos[f.i];
+    agenda.push({ chave: f.corte ? f.corte.chave : `${f.r.id}:${f.i}`, ini: t, min, ativo, eq, texto, receita: f.r.nome,
+      itens: f.corte ? f.corte.itens : somar([[f.r, f.n]], usa).map(x => `${x.nome}: ${medida(x.q, x.un)}`),
+      partes: f.corte?.partes });
     f.i++;
     f.livre = t + min;
+    if (f.corte) picado[f.corte.nome] = t + min;
     if (ativo) cozinheiro = t + min;
     if (eq) (ocupado[eq] ||= []).push(t + min);
   }
   const fim = Math.max(0, ...agenda.map(a => a.ini + a.min));
   agenda.push({
-    chave: 'montar', ini: fim, min: 20, ativo: 1, receita: 'Montagem',
+    chave: 'montar', ini: fim, min: 20, ativo: 1, receita: 'Montagem', itens: [`${estado.marmitas} marmitas`],
     texto: 'Espere amornar e monte as marmitas. 2ª e 3ª na geladeira; 4ª a 6ª no congelador. Salada crua vai em pote separado, sem tempero.',
   });
   return { agenda, total: fim + 20 };
@@ -86,6 +129,7 @@ function sugerir(automatico) {
   estado.atual = melhor;
   estado.comprado = {};
   estado.feito = {};
+  estado.timers = {};
   estado.inicio = null;
   if (automatico === true) Dados.gravar(estado);
   else salvar();
@@ -197,6 +241,60 @@ function abrirPreco(k) {
     <button class="largo contorno" data-acao="pular">Pular</button>`);
 }
 
+// ---------- Timers dos passos ----------
+const relogio = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const fimTimer = t => t.ini + t.min * 60000;
+const restante = ms => {
+  const s = Math.max(0, Math.ceil((ms - Date.now()) / 1000));
+  return s ? `faltam ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '⏰ Tempo esgotado!';
+};
+function timerHtml(a) {
+  const t = estado.timers[a.chave];
+  if (!t) return estado.feito[a.chave] ? '' : `<button class="timer" data-timer="${a.chave}" data-min="${a.min}">▶ Iniciar ${a.min} min</button>`;
+  if (t.fim) return `<p class="tempo">Começou ${relogio(t.ini)} · terminou ${relogio(t.fim)}</p>`;
+  return `<p class="tempo">Começou ${relogio(t.ini)} · termina ${relogio(fimTimer(t))}</p>
+    <b class="contagem ${fimTimer(t) <= Date.now() ? 'acabou' : ''}" data-fim="${fimTimer(t)}">${restante(fimTimer(t))}</b>
+    <button class="secundario" data-timer="${a.chave}">Cancelar timer</button>`;
+}
+
+let som, tela;
+const avisados = new Set();
+const rodando = () => Object.entries(estado.timers).filter(([, t]) => !t.fim);
+function apitar() {
+  navigator.vibrate?.([300, 150, 300]);
+  if (!som) return;
+  som.resume();
+  [0, .35, .7, 1.05].forEach(d => {
+    const o = som.createOscillator(), g = som.createGain();
+    o.frequency.value = 880;
+    g.gain.value = .4;
+    o.connect(g).connect(som.destination);
+    o.start(som.currentTime + d);
+    o.stop(som.currentTime + d + .22);
+  });
+}
+// mantém a tela do celular acesa enquanto houver timer, para o alarme tocar
+async function manterAcesa() {
+  const precisa = rodando().some(([, t]) => fimTimer(t) > Date.now());
+  if (precisa && !tela && navigator.wakeLock && !document.hidden) {
+    tela = await navigator.wakeLock.request('screen').catch(() => null);
+    tela?.addEventListener('release', () => { tela = null; });
+  } else if (!precisa && tela) tela.release().catch(() => {});
+}
+setInterval(() => {
+  document.querySelectorAll('.contagem').forEach(el => {
+    el.textContent = restante(+el.dataset.fim);
+    el.classList.toggle('acabou', +el.dataset.fim <= Date.now());
+  });
+  for (const [chave, t] of rodando()) {
+    const id = `${chave}@${t.ini}`, passou = Date.now() - fimTimer(t);
+    if (passou < 0 || avisados.has(id)) continue;
+    avisados.add(id);
+    if (passou < 120000) apitar();
+  }
+  manterAcesa();
+}, 1000);
+
 // ---------- Telas ----------
 const telas = {
   cardapio() {
@@ -268,10 +366,13 @@ const telas = {
     return `${barra(agenda.filter(a => estado.feito[a.chave]).length, agenda.length, 'Passos feitos')}
       <p class="resumo">Siga de cima para baixo. Total estimado: <b>${duracao(total)}</b>${estado.inicio ? `, até ${hora(total)}` : ''}.</p>
       <button class="largo" data-acao="comecar">${estado.inicio ? '↺ Zerar preparo' : '▶️ Começar agora'}</button>
-      ${agenda.map(a => `<label class="cartao passo ${a.ativo ? 'maos' : 'sozinho'} ${estado.feito[a.chave] ? 'feito' : ''}">
-        <input type="checkbox" data-feito="${a.chave}" ${estado.feito[a.chave] ? 'checked' : ''}>
+      ${agenda.map(a => `<div class="cartao passo ${a.ativo ? 'maos' : 'sozinho'} ${estado.feito[a.chave] ? 'feito' : ''}">
+        <input type="checkbox" data-feito="${a.chave}" aria-label="Passo feito" ${estado.feito[a.chave] ? 'checked' : ''}>
         <div><small><b>${hora(a.ini)}</b> · ${a.min} min · ${a.ativo ? '✋ mão na massa' : '⏲️ roda sozinho'}${a.eq ? ' · ' + EQUIP[a.eq] : ''}</small>
-        <strong>${a.receita}</strong><p>${a.texto}</p></div></label>`).join('')}`;
+        <strong>${a.receita}</strong><p>${a.texto}</p>
+        ${a.itens.length ? `<p class="itens">${a.itens.join(' · ')}</p>` : ''}
+        ${a.partes ? `<ul class="partes">${a.partes.map(p => `<li>${p}</li>`).join('')}</ul>` : ''}
+        ${timerHtml(a)}</div></div>`).join('')}`;
   },
 
   receitas() {
@@ -354,6 +455,7 @@ const acoes = {
     if (estado.inicio && !confirm('Zerar o preparo e desmarcar os passos?')) return;
     estado.inicio = estado.inicio ? null : Date.now();
     estado.feito = {};
+    estado.timers = {};
     salvar();
   },
   melhorias: abrirMelhorias,
@@ -407,7 +509,15 @@ document.addEventListener('click', e => {
     else Sync[d.sync]();
     return;
   }
-  if (d.aba) { aba = d.aba; scrollTo(0, 0); }
+  if (d.timer) {
+    som ||= new (window.AudioContext || window.webkitAudioContext)(); // o iPhone só libera som num toque
+    som.resume();
+    if (estado.timers[d.timer]) delete estado.timers[d.timer];
+    else estado.timers[d.timer] = { ini: Date.now(), min: +d.min };
+    salvar();
+    manterAcesa();
+  }
+  else if (d.aba) { aba = d.aba; scrollTo(0, 0); }
   else if (d.acao) acoes[d.acao](b);
   else if (d.vaga) mudarVagas(d.vaga.split(':')[0], +d.vaga.split(':')[1]);
   else if (d.preco) return abrirPreco(d.preco);
@@ -422,6 +532,7 @@ document.addEventListener('click', e => {
     estado.atual[i] = id;
     estado.comprado = {};
     estado.feito = {};
+    estado.timers = {};
     salvar();
     $('#folha').close();
   } else if (d.bloquear) {
@@ -442,7 +553,11 @@ document.addEventListener('change', async e => {
     // ao marcar, pergunta o preço (uma vez por dia)
     if (el.checked && !SEM_PRECO.includes(k.split('|')[1]) && !(estado.precos[k] || []).some(e => e.d === new Date().toLocaleDateString('sv'))) { salvar(); render(); abrirPreco(k); return; }
   }
-  else if (el.dataset.feito) estado.feito[el.dataset.feito] = el.checked;
+  else if (el.dataset.feito) {
+    estado.feito[el.dataset.feito] = el.checked;
+    const t = estado.timers[el.dataset.feito];
+    if (t) { if (el.checked) t.fim = Date.now(); else delete t.fim; }
+  }
   else if (el.id === 'inp-marmitas') estado.marmitas = Math.min(60, Math.max(4, Math.round(+el.value) || 20));
   else if (el.id === 'inp-importar' && el.files[0]) {
     try {

@@ -77,6 +77,14 @@ input[type=checkbox]:checked::after { content: "✓"; color: #fff; font-size: 16
 .passo strong { display: block; margin-top: 2px; }
 .passo p { margin: 2px 0 0; }
 .feito { opacity: .45; }
+.passo > div { min-width: 0; }
+.passo p.itens { margin-top: 6px; font-weight: 600; font-size: 14px; }
+.partes { margin: 4px 0 0; padding-left: 18px; font-size: 14px; }
+.partes li { margin-bottom: 2px; }
+.passo p.tempo { margin-top: 8px; color: var(--suave); font-size: 14px; }
+.contagem { display: block; font-size: 24px; color: var(--verde); font-variant-numeric: tabular-nums; }
+.contagem.acabou { color: #b3261e; }
+.timer { margin-top: 8px; background: var(--creme); color: var(--cor); }
 
 input[type=number], input[type=text] { display: block; width: 100%; min-height: 46px; margin-top: 4px; padding: 10px 12px; font: 16px inherit;
   border: 1px solid var(--borda); border-radius: 12px; background: var(--cartao); color: var(--texto); }
