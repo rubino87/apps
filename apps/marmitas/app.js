@@ -1,4 +1,4 @@
-// Marmitas — v8 (14/12/2026): preço por quantidade e unidade da compra (kg, g, L, unidade, dúzia). v7: etapa de picar, quantidades e timer em cada passo, lembretes de sal. v6: preços e estimativa de gasto. v5: quantidade de pratos por tipo. v4: anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
+// Marmitas — v9 (14/12/2026): 4 receitas trocadas por 12 novas. v8: preço por quantidade e unidade da compra (kg, g, L, unidade, dúzia). v7: etapa de picar, quantidades e timer em cada passo, lembretes de sal. v6: preços e estimativa de gasto. v5: quantidade de pratos por tipo. v4: anotações de melhorias. v3: sincronização com o Supabase. v2: visual "cozinha de casa". v1: cardápio, compras, preparo e receitas.
 let VAGAS = []; // um tipo por prato do cardápio, ex.: ['p','p','c','f']
 const TIPOS = { p: 'Proteína', c: 'Acompanhamento', f: 'Feijão', s: 'Salada / legume' };
 const VAGAS_PADRAO = { p: 3, c: 2, f: 1, s: 2 };
@@ -19,7 +19,14 @@ let aba = 'cardapio';
 const coerente = () => estado.atual.length === VAGAS.length && estado.atual.every((id, i) => porId[id]?.tipo === VAGAS[i]);
 function ajustar() { // vale depois de carregar, sincronizar ou importar dados
   VAGAS = montarVagas(estado.vagas);
-  if (!coerente()) sugerir(true);
+  if (coerente()) return;
+  // receita que saiu do caderno: troca só ela e mantém o resto do cardápio
+  const vale = estado.atual.map((id, i) => porId[id]?.tipo === VAGAS[i]);
+  const fixos = estado.travados.filter(i => vale[i]);
+  estado.travados = vale.flatMap((v, i) => v && i < VAGAS.length ? [i] : []);
+  sugerir(true);
+  estado.travados = fixos;
+  Dados.gravar(estado);
 }
 
 const $ = s => document.querySelector(s);
@@ -175,8 +182,8 @@ function quantidade(q, un) {
 // ---------- Visual ----------
 const EMOJI = {
   'frango-desfiado': '🍗', 'sobrecoxa-air': '🍗', 'frango-cremoso': '🍛', 'carne-moida': '🥘', 'carne-panela': '🍲',
-  'iscas-acebolada': '🥩', 'lombo-forno': '🍖', 'linguica-forno': '🌭', 'tilapia-forno': '🐟', 'almondega-air': '🧆', 'omelete-forno': '🍳',
-  'arroz-branco': '🍚', 'arroz-integral': '🍚', macarrao: '🍝', 'batata-rustica': '🍟', 'batata-doce': '🍠', 'pure-batata': '🥔', cuscuz: '🌾',
+  'iscas-acebolada': '🥩', 'lombo-forno': '🍖', 'linguica-forno': '🌭', 'tilapia-forno': '🐟', 'almondega-air': '🧆', 'frango-legumes': '🍗', escondidinho: '🥧', 'bife-panela': '🥩',
+  'arroz-branco': '🍚', 'arroz-cenoura': '🍚', 'arroz-brocolis': '🍚', 'arroz-grega': '🍚', macarrao: '🍝', 'macarrao-tomate': '🍝', 'batata-rustica': '🍟', 'pure-batata': '🥔', mandioca: '🍠', 'pure-mandioquinha': '🥔', 'pure-abobora': '🎃', polenta: '🌽', 'farofa-cenoura': '🥕',
   feijao: '🫘', 'feijao-preto': '🫘', lentilha: '🥣',
   vinagrete: '🍅', 'cenoura-ralada': '🥕', repolho: '🥬', 'pepino-tomate': '🥒', folhas: '🥗', 'legumes-forno': '🎃', brocolis: '🥦',
 };
