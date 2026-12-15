@@ -1,5 +1,5 @@
 // Cache offline. SUBA A VERSAO a cada publicação para o iPhone baixar a versão nova.
-const VERSAO = 'treino-v18';
+const VERSAO = 'treino-v19';
 const ARQUIVOS = [
   './', 'index.html', 'style.css', 'app.js', 'storage.js', 'sync.js', 'exercicios.js', 'timer.js', 'grafico.js', 'manifest.webmanifest',
   'icones/icon-180.png', 'icones/icon-192.png', 'icones/icon-512.png'
@@ -7,7 +7,7 @@ const ARQUIVOS = [
 
 // Fotos ficam num cache à parte, para não baixar tudo de novo a cada versão
 importScripts('exercicios.js');
-const CACHE_FOTOS = 'treino-fotos-1';
+const CACHE_FOTOS = 'treino-fotos-2';
 const FOTOS = EXERCICIOS.flatMap(e => [`img/${e.id}-0.jpg`, `img/${e.id}-1.jpg`]);
 async function guardarFotos() {
   const c = await caches.open(CACHE_FOTOS);

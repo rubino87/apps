@@ -314,7 +314,7 @@ const LETRAS = ['A', 'B', 'C', 'D', 'E', 'F'];
 // A e B aparecem sempre; as outras só depois de montadas (pelo botão +)
 const fichaPorId = id => estado.fichas.find(f => f.id === id) || { id, nome: '', itens: [] };
 // Na ficha, cardio entra como exId 'cardio-<tipo>' com minutos no lugar de séries × reps
-const CARDIOS = { esteira: ['🏃', 'Esteira'], bicicleta: ['🚴', 'Bicicleta'], eliptico: ['🚶', 'Elíptico (Transport)'], escada: ['🪜', 'Escada'], outro: ['❤️', 'Outro cardio'] };
+const CARDIOS = { esteira: ['🏃', 'Esteira'], bicicleta: ['🚴', 'Bicicleta (bike vertical)'], eliptico: ['🚶', 'Elíptico (Transport)'], escada: ['🪜', 'Escada'], outro: ['❤️', 'Outro cardio'] };
 const tipoCardio = exId => String(exId).startsWith('cardio-') ? exId.slice(7) : null;
 const infoCardio = tipo => CARDIOS[tipo] || CARDIOS.outro;
 const opcoesCardio = selecionado => `<optgroup label="Cardio">${Object.entries(CARDIOS).map(([t, [, nome]]) =>
